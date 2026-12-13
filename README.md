@@ -11,7 +11,8 @@ outras redes.
 - Galeria com o histórico das fotos editadas. Importar a mesma foto de novo cria outra edição; segure uma foto para duplicá-la ou tirá-la do histórico.
 - Editor com prévia direto na GPU, zoom com pinça, toque duplo para aproximar, segurar para ver o original e um toque para esconder os menus e ver a foto na tela toda.
 - Presets com prévia da sua foto: toque para experimentar, ✓ para aplicar (eles se empilham) ou ✕ para cancelar; desfazer/refazer e salvamento automático.
-- Camadas: mostrar/esconder, reordenar, duplicar, renomear e apagar; opacidade e modo de mesclagem; abrir um preset para ver e ajustar cada efeito dele, com Looks e todos os controles do efeito (sliders, cores, curvas, gradientes, rodas de cor, texturas).
+- Efeitos: os 49 efeitos do Effector numa lista contínua separada por categoria (os botões de categoria no topo pulam direto para ela); toque para experimentar na foto, ✓ para adicionar (você continua na lista para adicionar outros) ou ✕ para cancelar.
+- Camadas: mostrar/esconder; segurar e arrastar para reordenar; deslizar para duplicar ou apagar; Select para apagar ou agrupar várias de uma vez; desagrupar e renomear no menu (…) da camada; opacidade e modo de mesclagem; abrir um preset para ver e ajustar cada efeito dele, com Looks e todos os controles do efeito (sliders, cores, curvas, gradientes, rodas de cor, texturas).
 - Exportar em 1080, 2048 ou no tamanho original, salvando no Fotos ou compartilhando.
 
 ## O que a primeira versão vai ter

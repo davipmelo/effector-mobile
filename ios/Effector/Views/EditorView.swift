@@ -11,8 +11,12 @@ struct EditorView: View {
     @State private var exporting = false
     /// A tap on the photo hides the bars and the panel, to see it on the whole screen.
     @State private var chromeHidden = false
+    @State private var effectCategory: String?
     /// Height of the editor's area, for the panels that grow (layer settings).
     @State private var areaHeight: CGFloat = 800
+    /// Room for the Effects list (category chips + five rows); Layers gets the same five rows.
+    /// Smaller iPhones get less, so the photo keeps most of the screen.
+    private var listHeight: CGFloat { min(282, max(220, areaHeight * 0.38)) }
     private let initialData: Data?
 
     init(entry: HistoryEntry, initialData: Data?) {
@@ -108,7 +112,7 @@ struct EditorView: View {
                 Image(systemName: "square.and.arrow.up")
             }
             .accessibilityLabel("Export")
-            .disabled(model.phase != .ready || model.trialPreset != nil)
+            .disabled(model.phase != .ready || model.trial != nil)
         }
     }
 
@@ -138,8 +142,9 @@ struct EditorView: View {
             switch tab {
             // as tall as its content (horizontal lists would otherwise take all the height)
             case .presets: PresetsPanel(model: model).fixedSize(horizontal: false, vertical: true)
-            case .layers: LayersPanel(model: model, editorHeight: max(300, areaHeight * 0.44))
-            case .effects, .crop, .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
+            case .layers: LayersPanel(model: model, listHeight: listHeight - 28, editorHeight: max(300, areaHeight * 0.44))
+            case .effects: EffectsPanel(model: model, category: $effectCategory).frame(height: listHeight)
+            case .crop, .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
             }
         }
         .frame(maxWidth: .infinity)
@@ -149,8 +154,8 @@ struct EditorView: View {
 
     private var tabBar: some View {
         Group {
-            if let trial = model.trialPreset {
-                PresetConfirmBar(model: model, preset: trial)
+            if let trial = model.trial {
+                TrialConfirmBar(model: model, name: trial.name)
                     .frame(minHeight: 50)
             } else {
                 tabButtons
@@ -166,7 +171,7 @@ struct EditorView: View {
         HStack(spacing: 0) {
             ForEach(EditorTab.allCases) { t in
                 Button {
-                    if t != .presets { model.cancelTrialPreset() }
+                    if t != tab { model.cancelTrial() }
                     tab = t
                 } label: {
                     VStack(spacing: 4) {

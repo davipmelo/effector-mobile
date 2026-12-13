@@ -195,6 +195,60 @@ extension EditDocument {
         stack = s
     }
 
+    /// The layers of a group, or the top level when `groupID` is nil.
+    private func list(in groupID: String?) -> [Layer] {
+        guard let groupID else { return stack }
+        return layer(id: groupID)?.children ?? []
+    }
+
+    /// Replaces a list (top level or a group's) by the same layers in a new order.
+    mutating func reorder(_ l: [Layer], in groupID: String?) { setList(l, in: groupID) }
+
+    private mutating func setList(_ l: [Layer], in groupID: String?) {
+        if let groupID {
+            updateLayer(id: groupID) { $0.children = l }
+        } else {
+            stack = l
+        }
+    }
+
+    /// Deletes several layers at once (anywhere in the tree).
+    mutating func removeLayers(ids: Set<String>) {
+        for id in ids { removeLayer(id: id) }
+    }
+
+    /// Puts the chosen layers of one list (the top level or a group's) into a new group, where the
+    /// highest of them was, keeping their order. Returns the new group's id.
+    @discardableResult
+    mutating func groupLayers(ids: Set<String>, in groupID: String?, name: String = "Group") -> String? {
+        let l = list(in: groupID)
+        let chosen = l.filter { ids.contains($0.id) }
+        guard let first = l.firstIndex(where: { ids.contains($0.id) }), !chosen.isEmpty else { return nil }
+        let gid = UUID().uuidString.lowercased()
+        let group = Layer(json: .object([
+            "id": .string(gid), "name": .string(name), "isGroup": .bool(true), "effectID": .string(""),
+            "params": .object(["values": .object([:])]), "enabled": .bool(true), "opacity": .number(1),
+            "blend": .string("normal"), "expanded": .bool(false), "children": .array(chosen.map(\.json)),
+        ]))
+        var rest = l
+        rest.removeAll { ids.contains($0.id) }
+        // where the first chosen layer was, counting only the layers that stay
+        let at = l[..<first].filter { !ids.contains($0.id) }.count
+        rest.insert(group, at: at)
+        setList(rest, in: groupID)
+        return gid
+    }
+
+    /// Replaces a group by its layers, in the same place.
+    mutating func ungroup(id: String) {
+        guard let g = layer(id: id), g.isGroup else { return }
+        let parentID = parent(of: id)?.id
+        var l = list(in: parentID)
+        guard let i = l.firstIndex(where: { $0.id == id }) else { return }
+        l.replaceSubrange(i...i, with: g.children)
+        setList(l, in: parentID)
+    }
+
     /// Adds a layer at the top of the stack.
     mutating func addOnTop(_ layer: Layer) {
         var s = stack

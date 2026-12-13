@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Observation
 
 /// The Rust engine, started once in the background when the app opens.
@@ -38,7 +39,12 @@ final class EngineService {
             reloadUserPresets()
             let dec = JSONDecoder()
             do {
-                catalog = try dec.decode(Catalog.self, from: Data(try engineCatalogJson().utf8))
+                var c = try dec.decode(Catalog.self, from: Data(try engineCatalogJson().utf8))
+                // the engine names a few icons iOS doesn't have (e.g. "ghost"): use a generic one
+                for i in c.effects.indices where UIImage(systemName: c.effects[i].symbol) == nil {
+                    c.effects[i].symbol = "wand.and.stars"
+                }
+                catalog = c
             } catch {
                 AppLog.write("catalog: \(error)")
             }

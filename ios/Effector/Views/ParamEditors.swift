@@ -46,7 +46,10 @@ struct CurvesEditor: View {
                 let pts = points(channel)
                 let color = Self.channels.first { $0.id == channel }?.color ?? .white
                 ZStack {
-                    Canvas { ctx, sz in
+                    Canvas { ctx, full in
+                        // the square sits a few points in, so the end points aren't cut at the corners
+                        ctx.translateBy(x: Self.pad, y: Self.pad)
+                        let sz = CGSize(width: full.width - 2 * Self.pad, height: full.height - 2 * Self.pad)
                         // grid in quarters
                         var grid = Path()
                         for i in 1..<4 {
@@ -98,19 +101,29 @@ struct CurvesEditor: View {
     }
 
     private func unit(_ loc: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: min(max(loc.x / size.width, 0), 1), y: min(max(1 - loc.y / size.height, 0), 1))
+        CGPoint(x: min(max((loc.x - Self.pad) / (size.width - 2 * Self.pad), 0), 1),
+                y: min(max(1 - (loc.y - Self.pad) / (size.height - 2 * Self.pad), 0), 1))
     }
 
     private func local(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
 
+    /// Margin around the curve square.
+    private static let pad: CGFloat = 8
+
+    /// A curve point (0…1) in the view's points.
+    private func viewPoint(_ p: CGPoint, _ size: CGSize) -> CGPoint {
+        CGPoint(x: Self.pad + p.x * (size.width - 2 * Self.pad), y: Self.pad + (1 - p.y) * (size.height - 2 * Self.pad))
+    }
+
     /// The point under the finger (within 30 pt), if any.
     private func nearest(to loc: CGPoint, size: CGSize) -> Int? {
         let pts = points(channel)
-        let hit = pts.enumerated().min {
-            hypot(($0.element.x * size.width) - loc.x, ((1 - $0.element.y) * size.height) - loc.y)
-                < hypot(($1.element.x * size.width) - loc.x, ((1 - $1.element.y) * size.height) - loc.y)
+        func dist(_ p: CGPoint) -> CGFloat {
+            let v = viewPoint(p, size)
+            return hypot(v.x - loc.x, v.y - loc.y)
         }
-        guard let hit, hypot(hit.element.x * size.width - loc.x, (1 - hit.element.y) * size.height - loc.y) < 30 else { return nil }
+        let hit = pts.enumerated().min { dist($0.element) < dist($1.element) }
+        guard let hit, dist(hit.element) < 30 else { return nil }
         return hit.offset
     }
 

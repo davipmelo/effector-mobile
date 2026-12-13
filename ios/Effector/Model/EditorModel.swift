@@ -26,15 +26,53 @@ final class EditorModel {
     private(set) var fullSize: CGSize = .zero
     private(set) var takenText: String?
 
-    /// A preset being tried: shown on top of the photo, added to the layers only with Apply.
-    private(set) var trialPreset: PresetInfo?
+    /// A preset or an effect being tried: shown on top of the photo, added to the layers only
+    /// with Apply.
+    enum Trial: Equatable {
+        case preset(PresetInfo)
+        case effect(id: String, name: String, layer: JSONValue)
 
-    /// What the preview shows: the document plus the preset being tried.
+        var name: String {
+            switch self {
+            case .preset(let p): p.name
+            case .effect(_, let name, _): name
+            }
+        }
+
+        static func == (a: Trial, b: Trial) -> Bool {
+            switch (a, b) {
+            case (.preset(let x), .preset(let y)): x.id == y.id
+            case (.effect(let x, _, _), .effect(let y, _, _)): x == y
+            default: false
+            }
+        }
+    }
+
+    private(set) var trial: Trial?
+
+    var trialPreset: PresetInfo? {
+        if case .preset(let p) = trial { return p }
+        return nil
+    }
+
+    var trialEffectID: String? {
+        if case .effect(let id, _, _) = trial { return id }
+        return nil
+    }
+
+    /// What the preview shows: the document plus what is being tried.
     var shownDocument: EditDocument {
-        guard let trialPreset else { return document }
+        guard let trial else { return document }
         var d = document
-        d.applyPreset(groupJSON: trialPreset.groupJson)
+        Self.add(trial, to: &d)
         return d
+    }
+
+    private static func add(_ t: Trial, to d: inout EditDocument) {
+        switch t {
+        case .preset(let p): d.applyPreset(groupJSON: p.groupJson)
+        case .effect(_, _, let layer): d.addOnTop(Layer(json: layer))
+        }
     }
 
     /// Bumps on every committed change (undo/redo included).
@@ -49,8 +87,8 @@ final class EditorModel {
 
     private var undoStack: [EditDocument] = []
     private var redoStack: [EditDocument] = []
-    var canUndo: Bool { trialPreset == nil && !undoStack.isEmpty }
-    var canRedo: Bool { trialPreset == nil && !redoStack.isEmpty }
+    var canUndo: Bool { trial == nil && !undoStack.isEmpty }
+    var canRedo: Bool { trial == nil && !redoStack.isEmpty }
 
     /// Long side of the preview: the 15 Pro Max screen is 2796 × 1290 px.
     nonisolated static let previewSide: UInt32 = 2560
@@ -144,25 +182,36 @@ final class EditorModel {
         edit { $0.updateLayer(id: layerID) { $0.json = applied } }
     }
 
-    // MARK: Trying presets
+    // MARK: Trying presets and effects
 
     /// Shows this preset on top of the current edits, without adding it yet.
     func tryPreset(_ p: PresetInfo) {
-        guard trialPreset?.id != p.id else { return }
-        trialPreset = p
+        setTrial(.preset(p))
+    }
+
+    /// Shows this effect (default settings) on top of the current edits, without adding it yet.
+    func tryEffect(id: String, name: String) {
+        guard trialEffectID != id,
+              let json = try? newLayerJson(effectId: id), let layer = try? JSONValue(json: json) else { return }
+        setTrial(.effect(id: id, name: name, layer: layer))
+    }
+
+    private func setTrial(_ t: Trial) {
+        guard trial != t else { return }
+        trial = t
         requestRender()
     }
 
-    /// Adds the preset being tried to the layers (one undo step).
-    func applyTrialPreset() {
-        guard let p = trialPreset else { return }
-        trialPreset = nil
-        edit { $0.applyPreset(groupJSON: p.groupJson) }
+    /// Adds what is being tried to the layers (one undo step).
+    func applyTrial() {
+        guard let t = trial else { return }
+        trial = nil
+        edit { Self.add(t, to: &$0) }
     }
 
-    func cancelTrialPreset() {
-        guard trialPreset != nil else { return }
-        trialPreset = nil
+    func cancelTrial() {
+        guard trial != nil else { return }
+        trial = nil
         requestRender()
     }
 
@@ -268,7 +317,7 @@ final class EditorModel {
 
     /// Leaving the editor: save, thumbnail, then free the GPU memory of this photo.
     func close() {
-        trialPreset = nil
+        trial = nil
         thumbTask?.cancel()
         thumbQueue = []
         saveTask?.cancel()

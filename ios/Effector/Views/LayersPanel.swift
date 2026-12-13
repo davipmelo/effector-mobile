@@ -3,6 +3,8 @@ import SwiftUI
 /// Layers tab: the stack (top first, like the desktop) or, after tapping a layer, its settings.
 struct LayersPanel: View {
     let model: EditorModel
+    /// Height for the list (a header and about five rows).
+    let listHeight: CGFloat
     /// Height for the layer settings (they need more room than the list).
     let editorHeight: CGFloat
 
@@ -12,7 +14,7 @@ struct LayersPanel: View {
                 .frame(height: editorHeight)
         } else {
             LayerList(model: model)
-                .frame(height: 250)
+                .frame(height: listHeight)
         }
     }
 }
@@ -42,8 +44,9 @@ private struct LayerList: View {
     }
 }
 
-/// Rows of layers (the top level, or a group's): eye, name, tap to open, swipe or hold for more,
-/// Reorder to drag them. `top` goes above, in the same scrolling list (a preset's opacity).
+/// Rows of layers (the top level, or a group's): eye, name, tap to open, touch and hold to drag
+/// into a new place, swipe for Duplicate / Delete. Select picks several to delete or group.
+/// `top` goes above, in the same scrolling list (a preset's opacity).
 struct LayerRows<Top: View>: View {
     let model: EditorModel
     let title: String
@@ -51,9 +54,8 @@ struct LayerRows<Top: View>: View {
     /// The group these rows belong to (nil: the top level).
     let groupID: String?
     @ViewBuilder let top: () -> Top
-    @State private var reordering = false
-    @State private var renaming: Layer?
-    @State private var newName = ""
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -64,80 +66,112 @@ struct LayerRows<Top: View>: View {
                         .listRowBackground(Color(white: 0.08))
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowSeparator(.hidden)
+                        .moveDisabled(true)
                 }
                 HStack {
                     Text(title).font(.subheadline.weight(.semibold))
                     Spacer()
-                    if layers.count > 1 {
-                        Button(reordering ? "Done" : "Reorder") {
-                            withAnimation { reordering.toggle() }
+                    Button(selecting ? "Done" : "Select") {
+                        withAnimation {
+                            selecting.toggle()
+                            selection = []
                         }
-                        .font(.subheadline)
-                        .buttonStyle(.borderless)
                     }
+                    .font(.subheadline)
+                    .buttonStyle(.borderless)
                 }
-                .frame(height: 36)
+                .frame(height: 30)
                 .listRowBackground(Color(white: 0.08))
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 .listRowSeparator(.hidden)
                 .moveDisabled(true)
-                ForEach(layers) { layer in
-                    LayerRow(layer: layer, reordering: reordering) {
+                // touch and hold a row, then drag it (no edit mode needed)
+                ForEach(orderBinding, editActions: .move) { $layer in
+                    LayerRow(layer: layer, selecting: selecting, selected: selection.contains(layer.id)) {
                         model.edit { $0.updateLayer(id: layer.id) { $0.enabled.toggle() } }
                     }
                     .contentShape(.rect)
                     .onTapGesture {
-                        guard !reordering else { return }
-                        model.editingLayerID = layer.id
+                        if selecting {
+                            if selection.contains(layer.id) { selection.remove(layer.id) } else { selection.insert(layer.id) }
+                        } else {
+                            model.editingLayerID = layer.id
+                        }
                     }
                     .swipeActions(edge: .trailing) {
-                        Button("Delete", systemImage: "trash", role: .destructive) { delete(layer) }
-                    }
-                    .contextMenu {
-                        Button("Duplicate", systemImage: "plus.square.on.square") { model.edit { $0.duplicateLayer(id: layer.id) } }
-                        Button("Rename", systemImage: "pencil") {
-                            newName = layer.name
-                            renaming = layer
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            model.edit { $0.removeLayer(id: layer.id) }
                         }
-                        Button("Delete", systemImage: "trash", role: .destructive) { delete(layer) }
+                        // the app's white tint would otherwise paint it white on white
+                        .tint(.red)
+                        Button("Duplicate", systemImage: "plus.square.on.square") {
+                            model.edit { $0.duplicateLayer(id: layer.id) }
+                        }
+                        .tint(.gray)
                     }
-                    .listRowBackground(Color(white: 0.08))
+                    .listRowBackground(selection.contains(layer.id) ? Color(white: 0.17) : Color(white: 0.08))
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 }
-                .onMove { from, to in
-                    if let groupID {
-                        model.edit { $0.moveChildren(groupID: groupID, from: from, to: to) }
-                    } else {
-                        model.edit { $0.moveTopLevel(from: from, to: to) }
-                    }
-                }
-                .moveDisabled(!reordering)
+                .moveDisabled(selecting)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 10)
-            .environment(\.editMode, .constant(reordering ? .active : .inactive))
-        }
-        .alert("Rename Layer", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") {
-                if let l = renaming {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    if !name.isEmpty { model.edit { $0.updateLayer(id: l.id) { $0.name = name } } }
-                }
+            if selecting {
+                selectionBar
             }
+        }
+        .onChange(of: layers.map(\.id)) { _, ids in
+            selection.formIntersection(ids)
         }
     }
 
-    private func delete(_ l: Layer) {
-        model.edit { $0.removeLayer(id: l.id) }
+    /// The rows' order: a drag sets the list in its new order (one undo step).
+    private var orderBinding: Binding<[Layer]> {
+        Binding(get: { layers }, set: { new in
+            guard new.map(\.id) != layers.map(\.id) else { return }
+            let gid = groupID
+            model.edit { $0.reorder(new, in: gid) }
+        })
+    }
+
+    /// Actions on the chosen layers.
+    private var selectionBar: some View {
+        HStack(spacing: 12) {
+            Button(role: .destructive) {
+                let ids = selection
+                model.edit { $0.removeLayers(ids: ids) }
+                selection = []
+                selecting = false
+            } label: {
+                Label("Delete", systemImage: "trash")
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .tint(.red)
+            Button {
+                let ids = selection
+                model.edit { $0.groupLayers(ids: ids, in: groupID) }
+                selection = []
+                selecting = false
+            } label: {
+                Label("Group", systemImage: "square.stack.3d.up")
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+        }
+        .font(.subheadline.weight(.semibold))
+        .disabled(selection.isEmpty)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.08))
     }
 }
 
 private struct LayerRow: View {
     let layer: Layer
-    let reordering: Bool
+    let selecting: Bool
+    let selected: Bool
     let toggleVisible: () -> Void
     @State private var engine = EngineService.shared
 
@@ -155,7 +189,12 @@ private struct LayerRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if !reordering {
+            if selecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.white : Color.gray)
+                    .frame(width: 32, height: 44)
+            } else {
                 Button(action: toggleVisible) {
                     Image(systemName: layer.enabled ? "eye" : "eye.slash")
                         .font(.body)
@@ -180,13 +219,14 @@ private struct LayerRow: View {
                 }
             }
             Spacer(minLength: 4)
-            if !reordering {
+            if !selecting {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
         }
         .frame(minHeight: 44)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -206,7 +246,7 @@ struct LayerEditor: View {
             header
             Divider().overlay(Color(white: 0.18))
             if layer.isGroup {
-                LayerRows(model: model, title: "Layers in this preset", layers: layer.children, groupID: layer.id) { common }
+                LayerRows(model: model, title: "Layers in this group", layers: layer.children, groupID: layer.id) { common }
                     .id(layer.id)
             } else {
                 effectSettings
@@ -281,6 +321,13 @@ struct LayerEditor: View {
                 Button("Rename", systemImage: "pencil") {
                     newName = layer.name
                     renaming = true
+                }
+                if layer.isGroup {
+                    Button("Ungroup", systemImage: "square.stack.3d.up.slash") {
+                        let id = layer.id
+                        model.editingLayerID = model.document.parent(of: id)?.id
+                        model.edit { $0.ungroup(id: id) }
+                    }
                 }
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     let id = layer.id

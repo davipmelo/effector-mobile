@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Presets tab: tapping a preset shows it on the photo; Apply (in the bar below, see
-/// `PresetConfirmBar`) adds it on top of the layers, so presets stack one Apply at a time.
+/// `TrialConfirmBar`) adds it on top of the layers, so presets stack one Apply at a time.
 struct PresetsPanel: View {
     let model: EditorModel
     @State private var engine = EngineService.shared
@@ -115,15 +115,15 @@ private struct PresetTile: View {
     }
 }
 
-/// Replaces the editor's tab bar while a preset is being tried: Cancel, its name, Apply.
-struct PresetConfirmBar: View {
+/// Replaces the editor's tab bar while a preset or an effect is being tried: Cancel, its name, Apply.
+struct TrialConfirmBar: View {
     let model: EditorModel
-    let preset: PresetInfo
+    let name: String
 
     var body: some View {
         HStack(spacing: 12) {
             Button {
-                model.cancelTrialPreset()
+                model.cancelTrial()
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
@@ -131,13 +131,13 @@ struct PresetConfirmBar: View {
                     .background(Color(white: 0.18), in: .capsule)
             }
             .accessibilityLabel("Cancel")
-            Text(preset.name)
+            Text(name)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity)
             Button {
-                model.applyTrialPreset()
+                model.applyTrial()
             } label: {
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
