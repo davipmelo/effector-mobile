@@ -64,6 +64,10 @@ pub fn gpu() -> &'static Gpu {
 pub fn is_ready() -> bool { GPU.get().is_some() }
 
 static ADAPTER: OnceLock<String> = OnceLock::new();
+static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
+
+/// The wgpu instance of the headless device (surfaces must come from the same instance).
+pub fn instance() -> Option<&'static wgpu::Instance> { INSTANCE.get() }
 
 /// Name and backend of the GPU in use (e.g. "Apple A17 Pro GPU (Metal)").
 pub fn adapter_name() -> String { ADAPTER.get().cloned().unwrap_or_default() }
@@ -116,6 +120,7 @@ pub fn init_headless() -> Result<(), String> {
     }))
     .map_err(|e| format!("device: {e}"))?;
     init(device, queue);
+    let _ = INSTANCE.set(instance);
     Ok(())
 }
 
@@ -578,6 +583,56 @@ impl Ctx {
         }
         drop(data);
         buf.unmap();
+        out
+    }
+
+    /// Reads a texture back as straight rgba8 (sRGB values), a strip of rows at a time so the
+    /// staging buffer stays small (a 24 MP image would need ~200 MB at once).
+    pub fn read_rgba8(&mut self, tex: &T) -> Vec<u8> {
+        let src = if tex.format == FMT && tex.texture.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+            tex.clone()
+        } else {
+            self.apply("k_copy", &[tex], &[])
+        };
+        self.submit();
+        let (w, h) = (src.w, src.h);
+        let row = (w * 8).div_ceil(256) * 256;
+        let strip = ((16u32 << 20) / row).clamp(1, h);
+        let g = gpu();
+        let buf = g.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("readback"),
+            size: row as u64 * strip as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut out = vec![0u8; (w * h * 4) as usize];
+        let to8 = |v: half::f16| (v.to_f32().clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        let mut y0 = 0u32;
+        while y0 < h {
+            let n = strip.min(h - y0);
+            let mut enc = g.device.create_command_encoder(&Default::default());
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: &src.texture, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: y0, z: 0 }, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(n) } },
+                wgpu::Extent3d { width: w, height: n, depth_or_array_layers: 1 },
+            );
+            g.queue.submit([enc.finish()]);
+            let slice = buf.slice(..row as u64 * n as u64);
+            slice.map_async(wgpu::MapMode::Read, |_| {});
+            let _ = g.device.poll(wgpu::PollType::wait_indefinitely());
+            {
+                let data = slice.get_mapped_range().expect("map");
+                for y in 0..n as usize {
+                    let r: &[half::f16] = bytemuck::cast_slice(&data[y * row as usize..y * row as usize + w as usize * 8]);
+                    let o = (y0 as usize + y) * w as usize * 4;
+                    for (i, v) in r.iter().enumerate() {
+                        out[o + i] = to8(*v);
+                    }
+                }
+            }
+            buf.unmap();
+            y0 += n;
+        }
         out
     }
 

@@ -1,14 +1,51 @@
 import Foundation
+import Observation
 
-/// Starts the Rust engine once: data folder in Application Support, read-only assets in the bundle.
-enum Engine {
-    static func start() throws -> EngineInfo {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Effector", isDirectory: true)
-        let assets = Bundle.main.resourceURL ?? Bundle.main.bundleURL
-        return try engineInit(supportDir: support.path, assetsDir: assets.path)
+/// The Rust engine, started once in the background when the app opens.
+@MainActor @Observable
+final class EngineService {
+    static let shared = EngineService()
+
+    enum State: Equatable {
+        case starting
+        case ready
+        case failed(String)
     }
+
+    private(set) var state: State = .starting
+    private(set) var factoryPresets: [PresetInfo] = []
+    private(set) var userPresets: [PresetInfo] = []
+    private var started = false
+
+    private init() {}
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        do {
+            let presets = try await Task.detached(priority: .userInitiated) { () throws -> [PresetInfo] in
+                let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                    .appendingPathComponent("Effector", isDirectory: true)
+                let assets = Bundle.main.resourceURL ?? Bundle.main.bundleURL
+                _ = try engineInit(supportDir: support.path, assetsDir: assets.path)
+                // compile every kernel now, so the first edit is instant (~0.3 s on the iPhone)
+                _ = try engineWarmUp()
+                return try loadFactoryPresets()
+            }.value
+            factoryPresets = presets
+            reloadUserPresets()
+            state = .ready
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    func reloadUserPresets() { userPresets = (try? loadUserPresets()) ?? [] }
 }
+
+/// The generated functions under other names (the service has properties with those names).
+private func loadUserPresets() throws -> [PresetInfo] { try userPresets() }
+private func loadFactoryPresets() throws -> [PresetInfo] { try factoryPresets() }
 
 /// Memory the app is using (what iOS counts against its limit), in MB.
 func memoryFootprintMB() -> Double {
@@ -20,32 +57,4 @@ func memoryFootprintMB() -> Double {
         }
     }
     return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
-}
-
-/// Memory iOS still lets the app use before it is killed, in MB.
-func memoryAvailableMB() -> Double { Double(os_proc_available_memory()) / 1_048_576 }
-
-/// Samples the memory footprint until stopped and keeps the peak.
-final class PeakMemory: @unchecked Sendable {
-    private var peak: Double = 0
-    private var running = true
-    private let lock = NSLock()
-
-    init() {
-        peak = memoryFootprintMB()
-        Thread.detachNewThread { [self] in
-            while lock.withLock({ running }) {
-                let m = memoryFootprintMB()
-                lock.withLock { peak = max(peak, m) }
-                Thread.sleep(forTimeInterval: 0.01)
-            }
-        }
-    }
-
-    func stop() -> Double {
-        lock.withLock {
-            running = false
-            return peak
-        }
-    }
 }

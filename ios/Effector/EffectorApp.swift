@@ -4,8 +4,10 @@ import SwiftUI
 struct EffectorApp: App {
     var body: some Scene {
         WindowGroup {
-            ProofOfConceptView()
+            GalleryView()
                 .preferredColorScheme(.dark)
+                .tint(.white)
+                .task { await EngineService.shared.start() }
         }
     }
 }

@@ -464,13 +464,38 @@ Já feito na etapa 0: `Cargo.toml`/`build.rs` novos, `settings.rs`/`worker.rs` m
 `textures.rs` lendo as 40 texturas do bundle (id ausente → `dust/dust-1`), `lrpreset.rs` trazido do desktop só para
 pilhas com o efeito LUT & Presets continuarem abrindo, `l10n.rs` e `export.rs` removidos, fontes embutidas
 (`include_bytes!`), binários `effector-test` e `shadercheck`, FFI mínima com UniFFI 0.33 (`ffi.rs`) e
-`scripts/build-core.sh`. Falta: API completa da 5.2 (catálogo de efeitos, visibilidade de parâmetros, looks,
-presets próprios, miniaturas), apresentação em `CAMetalLayer`, memória da exportação e `cargo clippy` limpo.
+`scripts/build-core.sh`.
+
+Concluída depois (dez/2026):
+- **API completa** em `ffi.rs`: catálogo (`engine_catalog_json`: categorias, efeitos com parâmetros e looks, modos
+  de mesclagem, proporções do canvas), `visible_params`, `new_layer_json`, `apply_look_json`, `textures_json`,
+  presets de fábrica e próprios (salvar, renomear, apagar) e `PhotoSession` com prévia, miniatura e exportação.
+- **Uma só thread do motor** ("effector-gpu"): toda chamada que usa a GPU roda nela, em ordem. O pool de texturas
+  é por thread; com as threads soltas do Swift ele se multiplicava e a memória subia.
+- **Prévia no `CAMetalLayer`** (`present.rs`): a prévia fica na GPU e o motor a desenha direto na camada da tela,
+  sem ler de volta para a CPU. Zoom e arrasto só redesenham.
+- **Memória:** a exportação lê o resultado em faixas direto para 8 bits (antes: um buffer f32 inteiro, ~392 MB a
+  24 MP), libera o pool depois (`trim_pool`) e o app libera a prévia antes de exportar no tamanho original.
+- `cargo clippy --all-targets` sem avisos; testes da API em `ffi.rs` (todos os efeitos, looks e presets).
 
 ### Etapa 2 — esqueleto do app
 
 Galeria, seletor de fotos com `assetIdentifier`, persistência (histórico, miniaturas), editor com prévia, zoom,
 antes/depois, desfazer/refazer, salvamento automático e a sheet de exportação (Save to Photos / Share).
+
+Feito (dez/2026), em `ios/Effector/`:
+- `Model/History.swift` — `history.json` e `thumbs/<id>.jpg` em Application Support; abrir a mesma foto de novo
+  reaproveita as edições; foto apagada do Fotos sai do histórico (só com acesso total).
+- `Model/PhotoLibrary.swift` — lê a foto pelo identificador (iCloud incluído) e salva exportações.
+- **Acesso ao Fotos:** o seletor entrega a foto mesmo sem permissão; o pedido de acesso aparece já no editor
+  (logo depois que o seletor fecha o iOS não mostra alertas). Com acesso limitado, reabrir uma foto não
+  compartilhada mostra o motivo e o botão Open Settings. O lembrete automático do iOS fica desligado
+  (`ios/Info.plist`).
+- `Model/EditorModel.swift` — documento (JSON do motor), desfazer/refazer (100 passos), salvamento automático
+  (1 s), fila de render "o último pedido vence".
+- `Engine/PreviewView.swift` — `CAMetalLayer`, pinça, arrasto, toque duplo e segurar para ver o original.
+- `Views/` — Galeria, editor (abas Presets/Effects/Layers/Crop/Canvas; por enquanto só Presets funciona) e
+  Exportar (1080, 2048, Original; Save to Photos, Share).
 
 ### Etapa 3 — ferramentas de edição
 

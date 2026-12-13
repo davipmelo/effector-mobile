@@ -72,5 +72,6 @@ Mac: Xcode 27.2, Rust com os alvos `aarch64-apple-ios` e `aarch64-apple-ios-sim`
 - [x] Escopo da v1 definido com o usuário (dez/2026) — `docs/GUIA.md`.
 - [x] Repositório criado com o motor copiado (`core/`), fontes, ícone e texturas.
 - [x] Etapa 0 — Mac preparado e prova de conceito medida no iPhone (resultados e decisões no GUIA, etapa 0).
-- [ ] Etapa 1 — motor: parte feita na etapa 0; falta a API completa, `CAMetalLayer`, memória e clippy (ver GUIA).
-- A tela atual do app (`ProofOfConceptView`) é **só de teste**: sai na etapa 2.
+- [x] Etapa 1 — motor: API completa, prévia no `CAMetalLayer`, memória, clippy limpo.
+- [x] Etapa 2 — esqueleto do app: Galeria, editor (só a aba Presets funciona), Exportar.
+- [ ] Etapa 3 — ferramentas de edição (Presets completos, Effects, Layers, Crop, Canvas).

@@ -159,8 +159,7 @@ impl Format {
 /// Straight-alpha rgba8 pixels of a texture.
 pub fn read_rgba8(tex: &T) -> Vec<u8> {
     let mut ctx = Ctx::new(1.0, tex.clone(), true);
-    let f = ctx.read_floats(tex);
-    f.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect()
+    ctx.read_rgba8(tex)
 }
 
 pub fn encode(rgba: &[u8], w: usize, h: usize, format: Format, quality: f64, keep_alpha: bool) -> Result<Vec<u8>, String> {

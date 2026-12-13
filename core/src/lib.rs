@@ -13,6 +13,7 @@ pub mod imageio;
 pub mod lrpreset;
 pub mod model;
 pub mod overlay;
+pub mod present;
 pub mod presets;
 pub mod renderer;
 pub mod rendertest;

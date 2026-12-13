@@ -9,6 +9,8 @@ struct DecodedPhoto {
     var width: Int
     var height: Int
     var taken: CaptureDate?
+    /// EXIF `DateTimeOriginal` as written in the file (goes into exported JPEGs).
+    var takenText: String?
 }
 
 enum ImageBridge {
@@ -30,7 +32,17 @@ enum ImageBridge {
         ]
         guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { throw BridgeError.unreadable }
         let (rgba, iw, ih) = try rgbaPixels(of: img)
-        return DecodedPhoto(rgba: rgba, width: iw, height: ih, taken: captureDate(props))
+        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        return DecodedPhoto(rgba: rgba, width: iw, height: ih, taken: captureDate(props), takenText: exif?[kCGImagePropertyExifDateTimeOriginal] as? String)
+    }
+
+    /// Pixel size with the orientation applied, without decoding.
+    static func pixelSize(_ data: Data) -> CGSize? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let o = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return o >= 5 ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
     }
 
     /// Draws the image into an 8-bit sRGB context (this is where P3 → sRGB happens).
@@ -66,11 +78,15 @@ enum ImageBridge {
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// JPEG, sRGB, no rotation tag, no location.
-    static func jpeg(_ img: CGImage, quality: Double = 0.92) throws -> Data {
+    /// JPEG, sRGB, no rotation tag, no location; the capture date when known.
+    static func jpeg(_ img: CGImage, quality: Double = 0.92, takenText: String? = nil) throws -> Data {
         let out = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { throw BridgeError.encode }
-        CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        if let takenText {
+            props[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifDateTimeOriginal: takenText, kCGImagePropertyExifDateTimeDigitized: takenText]
+        }
+        CGImageDestinationAddImage(dest, img, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw BridgeError.encode }
         return out as Data
     }
