@@ -266,14 +266,13 @@ static DETECTED: std::sync::Mutex<Vec<(u64, Vec<Blob>)>> = std::sync::Mutex::new
 
 fn detect_cached(input: &T, p: &Params, ctx: &mut Ctx) -> Vec<Blob> {
     let key = ctx.layer_key;
-    if key != 0 && ctx.is_export {
-        if let Some(b) = DETECTED.lock().ok().and_then(|c| c.iter().find(|e| e.0 == key).map(|e| e.1.clone())) {
+    if key != 0 && ctx.is_export
+        && let Some(b) = DETECTED.lock().ok().and_then(|c| c.iter().find(|e| e.0 == key).map(|e| e.1.clone())) {
             return b;
         }
-    }
     let blobs = detect(input, p, ctx);
-    if key != 0 && !ctx.is_export {
-        if let Ok(mut c) = DETECTED.lock() {
+    if key != 0 && !ctx.is_export
+        && let Ok(mut c) = DETECTED.lock() {
             c.retain(|e| e.0 != key);
             c.push((key, blobs.clone()));
             let n = c.len();
@@ -281,7 +280,6 @@ fn detect_cached(input: &T, p: &Params, ctx: &mut Ctx) -> Vec<Blob> {
                 c.drain(0..n - 48);
             }
         }
-    }
     blobs
 }
 

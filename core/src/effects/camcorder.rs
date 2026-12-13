@@ -63,7 +63,7 @@ fn draw_osd(p: &Params, ctx: &Ctx, w: usize, h: usize) -> Option<(OverlayCanvas,
     let size = ctx.px(p.num("dateSize", 30.0));
     let custom = crate::overlay::font_param(p);
     let font = custom.as_deref().or(if style == "led" { Some("Menlo-Bold") } else { None });
-    let mut put = |ov: &mut OverlayCanvas, s: &str, x: f64, y: f64, size: f64, c: Rgba| {
+    let put = |ov: &mut OverlayCanvas, s: &str, x: f64, y: f64, size: f64, c: Rgba| {
         ov.text(s, x, y, size, c, weight, true, shadow, None, 0.0, font, stretch, outline, 0.04);
     };
     if date_on {
@@ -224,7 +224,7 @@ pub fn camcorder() -> Effect {
     .symbol("video")
     .summary("Home video from the 90s and 2000s: camcorder lens, CCD colour, white edge outlines, chroma bleed, NightShot, tape and date stamp. Start from a Look.")
     .params({
-        let mut v = vec![
+        let v = vec![
             // camera
             s("resolution", "Resolution (lines)", 60.0, 1080.0, 400.0).step(1.0).curve(1.4).sec("Camera"),
             s("hDetail", "Horizontal Detail", 30.0, 100.0, 80.0).step(1.0).unit("%").sec("Camera"),

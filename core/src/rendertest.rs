@@ -1,6 +1,6 @@
 //! Headless rendering used for automated checks:
-//! effector --render-test <image> <outdir> [effect[:key=value,...][+effect...] | presets[=Category]] [--check-neutral] [--full]
-//! effector --lint | --dump-params
+//! effector-test --render-test <image> <outdir> [effect[:key=value,...][+effect...] | presets[=Category]] [--check-neutral] [--full]
+//! effector-test --lint | --dump-params
 
 use std::path::Path;
 
@@ -155,26 +155,6 @@ pub fn test_mask_shape(kind: &str) -> Option<MaskShape> {
     })
 }
 
-/// `--subject-view <image> <out.png>`: writes the subject matte at render size (dev/test).
-pub fn subject_view(args: &[String]) {
-    let Some(i) = args.iter().position(|a| a == "--subject-view") else { return };
-    crate::gpu::init_headless().expect("gpu");
-    let src = SourceImage::load_path(Path::new(&args[i + 1])).expect("image");
-    let t0 = std::time::Instant::now();
-    let Some(map) = crate::subject::get_blocking(&src) else {
-        println!("subject detection unavailable: model at {:?}", crate::subject::model_candidates().iter().map(|c| c.0.clone()).collect::<Vec<_>>());
-        return;
-    };
-    println!("subject {}x{} in {:?}", map.w, map.h, t0.elapsed());
-    let tex = src.make_texture(&CropRect::default(), (1200.0 / src.width.max(src.height) as f64).min(1.0));
-    let mut ctx = crate::gpu::Ctx::new(1.0, tex.clone(), true);
-    ctx.subject_src = Some(crate::subject::SubjectSrc { map, crop: CropRect::default() });
-    let d = ctx.subject().unwrap();
-    let v = ctx.apply("k_copy", &[&d], &[]);
-    ctx.flush();
-    let _ = imageio::write(&v, Path::new(&args[i + 2]), imageio::Format::Png, 1.0, false);
-}
-
 pub fn run(args: &[String]) {
     let Some(i) = args.iter().position(|a| a == "--render-test") else { return };
     if args.len() < i + 3 {
@@ -188,10 +168,6 @@ pub fn run(args: &[String]) {
     let input = Path::new(&args[i + 1]);
     let out_dir = Path::new(&args[i + 2]);
     let _ = std::fs::create_dir_all(out_dir);
-    if args.iter().any(|a| a == "--project-roundtrip") {
-        project_roundtrip(input, out_dir);
-        return;
-    }
     let specs: Vec<&String> = args[i + 3..].iter().filter(|a| !a.starts_with("--")).collect();
     let src = match SourceImage::load_path(input) {
         Ok(s) => s,
@@ -285,7 +261,7 @@ pub fn run(args: &[String]) {
             Some((k, f)) if k == "xmp" || k == "xmplayers" => format!("{k}-{}", Path::new(f).file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default()),
             _ => spec.clone(),
         };
-        let name: String = spec_name.replace(':', "_").replace(',', "_").replace('=', "-").replace('+', "__").chars().take(120).collect();
+        let name: String = spec_name.replace([':', ','], "_").replace('=', "-").replace('+', "__").chars().take(120).collect();
         let path = out_dir.join(format!("{name}.jpg"));
         if let Ok(b) = imageio::encode(&rgba8, out.width(), out.height(), Format::Jpg, 0.85, false) {
             let _ = std::fs::write(&path, b);
@@ -312,7 +288,7 @@ fn parity(src: &SourceImage, specs: &[&String]) {
         let layers = parse_spec(spec);
         let extras = || crate::renderer::Extras::for_render(src, &crop, &layers, true);
         let preview = Renderer::new(false).render(&layers, &ptex, key, false, None, extras());
-        let mut diff = |k: u64| {
+        let diff = |k: u64| {
             let out = Renderer::new(false).render(&layers, &ftex, k, true, None, extras());
             let mut c = crate::gpu::Ctx::new(1.0, out.clone(), true);
             let small = c.resize(&out, preview.width(), preview.height(), false);
@@ -362,106 +338,6 @@ fn write_sheet(items: &[(String, Vec<u8>, usize, usize)], path: &Path) {
     }
 }
 
-/// Saves a photo with a preset stack and a crop in a new album, reopens it and compares the state;
-/// also times the import of the photo's previews (1.0).
-fn project_roundtrip(input: &Path, out_dir: &Path) {
-    let mut st = DocumentState::default();
-    st.layers = crate::presets::factory().iter().find(|p| p.category.as_deref() == Some("Tracking & HUD")).unwrap().layers.clone();
-    st.crop = CropRect { x: 0.1, y: 0.1, w: 0.8, h: 0.6 };
-    st.canvas = Some(CanvasSpec { ratio: "1:1".into(), fill: "blur".into(), ..Default::default() });
-    st.rating = 4;
-    st.label = "green".into();
-    let path = out_dir.join(format!("roundtrip-{}.album", uuid::Uuid::new_v4().simple()));
-    let album = match crate::catalog::Album::create(&path) {
-        Ok(a) => a,
-        Err(e) => {
-            println!("roundtrip error: {e}");
-            return;
-        }
-    };
-    let t = std::time::Instant::now();
-    let ing = crate::ingest::ingest(input);
-    println!("ingest: {:?} in {} ms", ing.as_ref().map(|r| (r.meta.clone(), r.preview.dimensions())).map_err(|e| e.clone()), t.elapsed().as_millis());
-    let id = uuid::Uuid::new_v4();
-    let row = crate::catalog::PhotoRow {
-        id,
-        path: album.store(input),
-        file_name: input.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-        state: serde_json::to_string(&st).unwrap(),
-        meta: ing.map(|r| r.meta).unwrap_or_default(),
-        ..Default::default()
-    };
-    album.send(crate::catalog::Op::Photos(vec![row]));
-    album.flush();
-    drop(album);
-    match crate::catalog::Album::open(&path) {
-        Ok((a, data)) => {
-            let back: DocumentState = serde_json::from_str(&data.photos[0].state).unwrap_or_default();
-            println!(
-                "roundtrip equal: {} layers: {} path ok: {} album size: {} bytes",
-                back == st,
-                back.layers.len(),
-                a.resolve(&data.photos[0].path) == input,
-                std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
-            );
-        }
-        Err(e) => println!("roundtrip error: {e}"),
-    }
-}
-
-/// `--import-bench <folder> [n]`: imports up to n photos of a folder like the Gallery does (all
-/// cores) into a temporary album and prints the time per photo.
-pub fn import_bench(args: &[String]) {
-    let i = args.iter().position(|a| a == "--import-bench").unwrap();
-    let Some(dir) = args.get(i + 1) else { return };
-    let n: usize = args.get(i + 2).and_then(|s| s.parse().ok()).unwrap_or(100);
-    let t = std::time::Instant::now();
-    let files: Vec<std::path::PathBuf> = crate::ingest::collect_photos(&[std::path::PathBuf::from(dir)]).into_iter().take(n).collect();
-    println!("listed {} files in {} ms", files.len(), t.elapsed().as_millis());
-    let root = std::env::temp_dir().join("effector-import-bench");
-    let _ = std::fs::remove_dir_all(&root);
-    let t = std::time::Instant::now();
-    use rayon::prelude::*;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(1).clamp(2, 6)).build().unwrap();
-    let ok: usize = pool.install(|| {
-        files
-            .par_iter()
-            .map(|p| match crate::ingest::ingest(p) {
-                Ok(r) => {
-                    let id = uuid::Uuid::new_v4();
-                    crate::library::write_cache(&root, crate::library::Kind::Preview, id, &r.preview);
-                    crate::library::write_cache(&root, crate::library::Kind::Thumb, id, &r.thumb);
-                    1
-                }
-                Err(e) => {
-                    println!("{}: {e}", p.display());
-                    0
-                }
-            })
-            .sum()
-    });
-    let ms = t.elapsed().as_millis();
-    println!("imported {ok}/{} in {ms} ms = {:.1} ms per photo", files.len(), ms as f64 / files.len().max(1) as f64);
-    if let Some(f) = files.first() {
-        let t = std::time::Instant::now();
-        let j = crate::ingest::cr3_full_jpeg(f);
-        println!("cr3 jpeg read: {} ms ({} bytes)", t.elapsed().as_millis(), j.as_ref().map(|j| j.len()).unwrap_or(0));
-        let t = std::time::Instant::now();
-        let src = rawler::rawsource::RawSource::new(f).unwrap();
-        let dec = rawler::get_decoder(&src).unwrap();
-        let _md = dec.raw_metadata(&src, &Default::default());
-        println!("rawler metadata: {} ms", t.elapsed().as_millis());
-        let t = std::time::Instant::now();
-        let r = crate::ingest::ingest(f).unwrap();
-        println!("one photo alone: {} ms {:?}", t.elapsed().as_millis(), r.meta);
-        let t = std::time::Instant::now();
-        let d = std::fs::read(f).unwrap();
-        let s = SourceImage::load_data(std::sync::Arc::new(d), &f.file_name().unwrap().to_string_lossy());
-        println!("full decode (Lab): {} ms ok={}", t.elapsed().as_millis(), s.is_ok());
-    }
-    let _ = std::fs::remove_dir_all(&root);
-}
-
 /// `--fuzz <image> [iterations]`: renders every effect with random / extreme settings through a
 /// cached renderer (like the preview worker) and reports panics and GPU validation errors.
 pub fn fuzz(args: &[String]) {
@@ -490,7 +366,7 @@ pub fn fuzz(args: &[String]) {
                     ParamKind::Choice(o, _) | ParamKind::Segmented(o, _) if !o.is_empty() => {
                         node.params.set(&d.key, ParamValue::Choice(o[(rng.next() % o.len() as u64) as usize].id.clone()));
                     }
-                    ParamKind::Toggle(_) => node.params.set(&d.key, ParamValue::Bool(rng.next() % 2 == 0)),
+                    ParamKind::Toggle(_) => node.params.set(&d.key, ParamValue::Bool(rng.next().is_multiple_of(2))),
                     _ => {}
                 }
             }
@@ -526,80 +402,4 @@ pub fn slider_audit() {
             }
         }
     }
-}
-
-/// `--missing-pt`: UI strings of effects / looks / actions without a Portuguese translation (dev).
-pub fn missing_pt() {
-    crate::l10n::set_portuguese(true);
-    let mut seen = std::collections::BTreeSet::new();
-    let mut check = |s: &str| {
-        if !s.is_empty() && crate::l10n::tr(s) == s && s.chars().any(|c| c.is_ascii_alphabetic()) {
-            seen.insert(s.to_string());
-        }
-    };
-    for e in effects::all().iter().filter(|e| !e.hidden) {
-        check(e.name);
-        check(e.summary);
-        for d in &e.params {
-            check(&d.label);
-            if let Some(s) = &d.section { check(s); }
-            if let ParamKind::Choice(o, _) | ParamKind::Segmented(o, _) = &d.kind {
-                for x in o { check(&x.label); }
-            }
-        }
-        for l in &e.looks {
-            check(&l.name);
-            if let Some(g) = &l.group { check(g); }
-        }
-        for cs in crate::effects::palettes080::color_sets(e.id) {
-            for (g, n, _) in &cs.entries { check(g); check(n); }
-        }
-    }
-    for a in crate::shortcuts::Action::ALL { check(a.label()); }
-    for s in &seen { println!("{s}"); }
-}
-
-/// `--export-album <album> <out dir> [n]`: exports the first n photos of an album in full size as
-/// JPG, the way the Export dialog does (originals read from disk, decoded one ahead).
-pub fn export_album(args: &[String]) {
-    let i = args.iter().position(|a| a == "--export-album").unwrap();
-    let (Some(album), Some(out)) = (args.get(i + 1), args.get(i + 2)) else { return };
-    let n: usize = args.get(i + 3).and_then(|s| s.parse().ok()).unwrap_or(3);
-    if let Err(e) = crate::gpu::init_headless() {
-        println!("gpu: {e}");
-        return;
-    }
-    let (a, data) = match crate::catalog::Album::open(std::path::Path::new(album)) {
-        Ok(x) => x,
-        Err(e) => {
-            println!("album: {e}");
-            return;
-        }
-    };
-    let jobs: Vec<crate::export::Job> = data
-        .photos
-        .iter()
-        .take(n)
-        .map(|p| crate::export::Job {
-            name: p.file_name.clone(),
-            data: None,
-            source: None,
-            state: serde_json::from_str(&p.state).unwrap_or_default(),
-            file_path: Some(a.resolve(&p.path)),
-            project_path: None,
-            full_size: (0, 0),
-            taken: None,
-        })
-        .collect();
-    let s = crate::export::ExportSettings { location: crate::export::Location::Folder, folder: out.clone(), format: Format::Jpg, ..Default::default() };
-    let planned = match crate::export::plan(&s, &jobs, None) {
-        Ok(p) => p,
-        Err(e) => {
-            println!("plan: {e}");
-            return;
-        }
-    };
-    let t = std::time::Instant::now();
-    let r = crate::export::run(&s, jobs, planned, crate::export::Existing::Rename, std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)));
-    println!("export: {r:?} in {} ms", t.elapsed().as_millis());
 }

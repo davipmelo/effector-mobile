@@ -28,11 +28,10 @@ pub fn date_taken_cached(id: uuid::Uuid, data: &[u8]) -> Option<DateTaken> {
 
 pub fn date_taken(data: &[u8]) -> Option<DateTaken> {
     // a TIFF file (DNG, NEF, CR2, ARW…) is itself the EXIF container
-    if data.len() > 8 && (&data[..4] == b"II*\0" || &data[..4] == b"MM\0*") {
-        if let Some(d) = parse_tiff(data) {
+    if data.len() > 8 && (&data[..4] == b"II*\0" || &data[..4] == b"MM\0*")
+        && let Some(d) = parse_tiff(data) {
             return Some(d);
         }
-    }
     // otherwise look for the "Exif\0\0" marker (JPEG APP1, HEIC item, WebP/PNG chunk)
     let limit = data.len().min(8 << 20);
     let hay = &data[..limit];
@@ -45,11 +44,10 @@ pub fn date_taken(data: &[u8]) -> Option<DateTaken> {
         i = start;
     }
     // PNG eXIf chunks have no "Exif\0\0" prefix
-    if let Some(p) = find(hay, b"eXIf") {
-        if let Some(d) = parse_tiff(&data[p + 4..]) {
+    if let Some(p) = find(hay, b"eXIf")
+        && let Some(d) = parse_tiff(&data[p + 4..]) {
             return Some(d);
         }
-    }
     None
 }
 
@@ -104,11 +102,10 @@ fn parse_tiff(t: &[u8]) -> Option<DateTaken> {
             let sub = u32_at(field)? as usize;
             if let Some(exif) = read_ifd(sub) {
                 for &(t2, _, c2, f2) in &exif {
-                    if t2 == 0x9003 || t2 == 0x9004 {
-                        if let Some(d) = ascii(c2, f2).and_then(|s| parse_date(&s)) {
+                    if (t2 == 0x9003 || t2 == 0x9004)
+                        && let Some(d) = ascii(c2, f2).and_then(|s| parse_date(&s)) {
                             return Some(d);
                         }
-                    }
                 }
             }
         }

@@ -34,12 +34,11 @@ impl Rgba {
 
     pub fn hex(s: &str) -> Rgba {
         let s = s.trim().trim_start_matches('#');
-        if s.len() >= 6 {
-            if let Ok(v) = u64::from_str_radix(&s[..s.len().min(8)], 16) {
+        if s.len() >= 6
+            && let Ok(v) = u64::from_str_radix(&s[..s.len().min(8)], 16) {
                 let v = if s.len() >= 8 { v >> 8 } else { v };
                 return Rgba::new(((v >> 16) & 0xFF) as f64 / 255.0, ((v >> 8) & 0xFF) as f64 / 255.0, (v & 0xFF) as f64 / 255.0);
             }
-        }
         Rgba::BLACK
     }
 
@@ -1025,12 +1024,11 @@ impl LayerNode {
         let mut p = params.unwrap_or_default();
         if let Some(e) = eff {
             for def in &e.params {
-                if p.get(&def.key).is_none() {
-                    if let Some(d) = def.default_value() { p.set(&def.key, d); }
-                }
+                if p.get(&def.key).is_none()
+                    && let Some(d) = def.default_value() { p.set(&def.key, d); }
             }
         }
-        let name = name.unwrap_or_else(|| eff.map(|e| crate::l10n::tr(e.name())).unwrap_or_else(|| id.to_string()));
+        let name = name.unwrap_or_else(|| eff.map(|e| String::from(e.name())).unwrap_or_else(|| id.to_string()));
         LayerNode {
             id: Uuid::new_v4(),
             name,
@@ -1437,7 +1435,7 @@ impl DocumentState {
             m.id = Uuid::new_v4();
         }
         if m.name.trim().is_empty() || self.masks.iter().any(|e| e.name == m.name) {
-            let base = if m.name.trim().is_empty() { crate::l10n::tr("Mask") } else { m.name.clone() };
+            let base = if m.name.trim().is_empty() { String::from("Mask") } else { m.name.clone() };
             m.name = self.new_mask_name(&base);
         }
         let id = m.id;
@@ -1472,7 +1470,7 @@ impl DocumentState {
                     } else if let Some(d) = n.depth_mask.clone().filter(|d| d.enabled) {
                         let mut m = Mask::from_depth(&d);
                         m.migrate();
-                        m.name = crate::l10n::tr(m.parts.first().map(|p| p.shape.kind_label()).unwrap_or("Mask"));
+                        m.name = String::from(m.parts.first().map(|p| p.shape.kind_label()).unwrap_or("Mask"));
                         let id = s.intern_mask(m);
                         n.mask = Some(MaskRef { id, invert: false });
                     }
@@ -1557,7 +1555,7 @@ mod migration_tests {
     fn brush_paints_and_erases() {
         let crop = CropRect::default();
         let paint = BrushStroke { erase: false, size: 0.1, feather: 0.0, flow: 1.0, points: vec![[0.5, 0.5]] };
-        let c = crate::brush::raster(&[paint.clone()], 100, 100, &crop, (1.0, 1.0));
+        let c = crate::brush::raster(std::slice::from_ref(&paint), 100, 100, &crop, (1.0, 1.0));
         assert!(c[50 * 100 + 50] > 0.99 && c[5 * 100 + 5] == 0.0);
         let erase = BrushStroke { erase: true, ..paint };
         let c = crate::brush::raster(&[BrushStroke { erase: false, ..erase.clone() }, erase], 100, 100, &crop, (1.0, 1.0));
@@ -1669,7 +1667,7 @@ fn where_to_mask(n: &mut LayerNode, s: &mut DocumentState) {
         "far" => MaskShape::background_default(),
         _ => return,
     };
-    let label = crate::l10n::tr(shape.kind_label());
+    let label = String::from(shape.kind_label());
     let existing = n.mask.and_then(|r| s.mask(r.id).cloned().map(|m| (m, r.invert)));
     let m = match existing {
         // an inverted link can't be combined part by part: keep it as it was

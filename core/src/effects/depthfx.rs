@@ -51,7 +51,7 @@ fn bokeh(input: &T, p: &Params, ctx: &mut Ctx) -> T {
 fn uses_focus_depth(p: &Params) -> bool { p.choice_or("focusMode", "depth") == "depth" }
 
 pub fn depth_blur() -> Effect {
-    Effect::new("depthblur", "Background Blur", Category::Blur, |input, p, ctx| bokeh(input, p, ctx))
+    Effect::new("depthblur", "Background Blur", Category::Blur, bokeh)
         .symbol("camera.aperture")
         .summary("Shallow depth of field: the subject (detected by AI) stays sharp, the background melts into round, bladed, oval or swirly bokeh.")
         .subject(uses_focus_depth)
@@ -102,15 +102,14 @@ pub fn lens_emulation() -> Effect {
         }
         // anamorphic streaks
         let streak = p.f("streak") / 100.0;
-        if streak > 0.001 {
-            if let Some(e) = crate::effects::effect("anamorphic") {
+        if streak > 0.001
+            && let Some(e) = crate::effects::effect("anamorphic") {
                 let mut n = LayerNode::effect("anamorphic", None, None);
                 n.params.set("intensity", ParamValue::Number(streak as f64 * 90.0));
                 n.params.set("length", ParamValue::Number(55.0));
                 n.params.set("color", ParamValue::Color(p.color_or("streakColor", hex("#3D7CFF"))));
                 img = (e.apply)(&img, &n.params, ctx);
             }
-        }
         img
     })
     .symbol("camera.aperture")

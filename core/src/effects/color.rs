@@ -162,11 +162,10 @@ pub fn parse_cube(name: &str, text: &str) -> Option<LutData> {
         if line.starts_with("TITLE") || line.starts_with("LUT_1D") || line.chars().next().map(|c| c.is_alphabetic()).unwrap_or(false) {
             continue;
         }
-        if parts.len() >= 3 {
-            if let (Ok(r), Ok(g), Ok(b)) = (parts[0].parse::<f32>(), parts[1].parse::<f32>(), parts[2].parse::<f32>()) {
+        if parts.len() >= 3
+            && let (Ok(r), Ok(g), Ok(b)) = (parts[0].parse::<f32>(), parts[1].parse::<f32>(), parts[2].parse::<f32>()) {
                 vals.extend([r, g, b]);
             }
-        }
     }
     if size < 2 || vals.len() != size * size * size * 3 {
         return None;

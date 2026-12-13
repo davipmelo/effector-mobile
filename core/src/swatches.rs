@@ -244,7 +244,7 @@ pub fn extract_palette(rgba: &[u8], width: usize, height: usize, count: usize) -
     }
     let l = |c: &[f64; 3]| c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
     centers.sort_by(|a, b| l(a).partial_cmp(&l(b)).unwrap());
-    PaletteSpec { name: crate::l10n::tr("Extracted"), colors: centers.iter().map(|c| Rgba::new(c[0], c[1], c[2])).collect() }
+    PaletteSpec { name: String::from("Extracted"), colors: centers.iter().map(|c| Rgba::new(c[0], c[1], c[2])).collect() }
 }
 
 // MARK: - User library
@@ -330,12 +330,11 @@ pub fn parse_palette_file(name: &str, ext: &str, text: &str) -> Option<PaletteSp
                 continue;
             }
             let parts: Vec<&str> = l.split([' ', '\t']).filter(|s| !s.is_empty()).collect();
-            if parts.len() >= 3 {
-                if let (Ok(r), Ok(g), Ok(b)) = (parts[0].parse::<i32>(), parts[1].parse::<i32>(), parts[2].parse::<i32>()) {
+            if parts.len() >= 3
+                && let (Ok(r), Ok(g), Ok(b)) = (parts[0].parse::<i32>(), parts[1].parse::<i32>(), parts[2].parse::<i32>()) {
                     colors.push(Rgba::new(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0));
                     continue;
                 }
-            }
             if let Some(first) = parts.first() {
                 let h = first.trim_start_matches('#');
                 if (h.len() == 6 || h.len() == 8) && h.chars().all(|c| c.is_ascii_hexdigit()) {

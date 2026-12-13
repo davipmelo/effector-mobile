@@ -1,0 +1,47 @@
+[package]
+name = "effector_core"
+version = "0.1.0"
+edition = "2024"
+description = "Effector Mobile engine: layer-based photo effects on the GPU (Metal via wgpu)"
+publish = false
+
+[lib]
+name = "effector_core"
+crate-type = ["staticlib", "lib"]
+
+[[bin]]
+name = "effector-test"
+path = "src/bin/effector_test.rs"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+
+[[bin]]
+name = "shadercheck"
+path = "src/bin/shadercheck.rs"
+
+[dependencies]
+ab_glyph = "0.2.32"
+base64 = "0.23.1"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+half = { version = "2.7.1", features = ["bytemuck"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+jpeg-encoder = "0.7.1"
+naga = { version = "30.0.2", features = ["glsl-in", "wgsl-out"] }
+pollster = "1.0.3"
+serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+tiny-skia = "0.12.0"
+uniffi = { version = "0.33.0", features = ["cli"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+wgpu = { version = "30.0.2", features = ["glsl", "naga-ir"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2

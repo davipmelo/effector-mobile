@@ -29,7 +29,7 @@ pub struct Preset {
 
 impl Preset {
     /// Factory preset names are translated; user names are shown as typed.
-    pub fn display_name(&self) -> String { if self.is_factory { crate::l10n::tr(&self.name) } else { self.name.clone() } }
+    pub fn display_name(&self) -> String { if self.is_factory { String::from(&self.name) } else { self.name.clone() } }
 }
 
 #[derive(Serialize, Deserialize)]

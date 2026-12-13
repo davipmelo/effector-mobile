@@ -1,5 +1,7 @@
-//! Image loading (JPG, PNG, TIFF, WebP, BMP, GIF, RAW) with EXIF orientation and ICC → sRGB
-//! conversion, GPU upload of the cropped source, and PNG/JPG export.
+//! The source image and its GPU upload, and pixel read-back / encoding.
+//! Mobile: iOS decodes the photo (HEIC/JPEG, orientation applied, converted to sRGB) and hands the
+//! engine 8-bit RGBA (`from_rgba8`). `load_path` decodes JPEG/PNG with the `image` crate, only for
+//! the engine's tests and tools on the Mac.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -20,7 +22,7 @@ pub struct SourceImage {
     pub pixels: Pixels,
     pub width: usize,
     pub height: usize,
-    /// Original file bytes (stored in projects so they stay editable).
+    /// Original file bytes when known (tests read the capture date from them; the app passes it).
     pub data: Arc<Vec<u8>>,
     pub file_name: String,
     pub id: uuid::Uuid,
@@ -28,47 +30,20 @@ pub struct SourceImage {
     pub kind: String,
 }
 
-pub const RAW_EXTS: [&str; 22] = [
-    "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw", "x3f", "3fr", "fff", "iiq", "mos",
-    "erf", "mef", "kdc",
-];
-pub const IMAGE_EXTS: [&str; 11] = ["jpg", "jpeg", "png", "tif", "tiff", "webp", "bmp", "gif", "heic", "heif", "avif"];
-
-pub fn is_raw_ext(ext: &str) -> bool { RAW_EXTS.contains(&ext.to_lowercase().as_str()) }
-pub fn is_image_ext(ext: &str) -> bool {
-    let e = ext.to_lowercase();
-    IMAGE_EXTS.contains(&e.as_str()) || is_raw_ext(&e)
-}
-
-fn ext_of(name: &str) -> String { Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default() }
-
 impl SourceImage {
+    /// JPEG / PNG file, orientation applied (tests and tools; the app decodes with iOS).
     pub fn load_path(path: &Path) -> Result<SourceImage, String> {
         let data = std::fs::read(path).map_err(|e| e.to_string())?;
+        let reader = image::ImageReader::new(std::io::Cursor::new(&data)).with_guessed_format().map_err(|e| e.to_string())?;
+        let mut dec = reader.into_decoder().map_err(|_| String::from("This image could not be opened."))?;
+        let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+        let mut img = DynamicImage::from_decoder(dec).map_err(|_| String::from("This image could not be opened."))?;
+        img.apply_orientation(orientation);
+        let (w, h) = (img.width() as usize, img.height() as usize);
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Image".into());
-        SourceImage::load_data(Arc::new(data), &name)
-    }
-
-    pub fn load_data(data: Arc<Vec<u8>>, file_name: &str) -> Result<SourceImage, String> {
-        let ext = ext_of(file_name);
-        if is_raw_ext(&ext) {
-            if let Ok(s) = crate::raw::decode(&data, file_name) {
-                return Ok(s);
-            }
-        }
-        match decode_standard(&data) {
-            Ok((img, kind)) => Ok(from_dynamic(img, data, file_name, kind)),
-            Err(e) => {
-                // HEIC / AVIF… with the system codecs, or a RAW without the right extension
-                if let Ok((px, w, h)) = crate::sysdecode::decode(&data, file_name) {
-                    let mut s = from_rgba8(px, w, h, file_name);
-                    s.data = data;
-                    s.kind = ext.to_uppercase();
-                    return Ok(s);
-                }
-                crate::raw::decode(&data, file_name).map_err(|_| e)
-            }
-        }
+        let mut s = from_rgba8(img.to_rgba8().into_raw(), w, h, &name);
+        s.data = Arc::new(data);
+        Ok(s)
     }
 
     /// Cropped size in original pixels.
@@ -147,62 +122,18 @@ impl SourceImage {
     }
 }
 
-fn decode_standard(data: &[u8]) -> Result<(DynamicImage, String), String> {
-    let reader = image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format().map_err(|e| e.to_string())?;
-    let kind = reader.format().map(|f| format!("{f:?}").to_uppercase()).unwrap_or_else(|| "IMAGE".into());
-    let mut dec = reader.into_decoder().map_err(|_| crate::l10n::tr("This image could not be opened."))?;
-    let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-    let icc = dec.icc_profile().ok().flatten();
-    let mut img = DynamicImage::from_decoder(dec).map_err(|_| crate::l10n::tr("This image could not be opened."))?;
-    img.apply_orientation(orientation);
-    if let Some(icc) = icc {
-        img = to_srgb(img, &icc);
-    }
-    Ok((img, kind.replace("JPEG", "JPEG")))
-}
-
-/// Converts pixels tagged with an ICC profile (Display P3, Adobe RGB…) to sRGB.
-fn to_srgb(img: DynamicImage, icc: &[u8]) -> DynamicImage {
-    let Some(src) = qcms::Profile::new_from_slice(icc, false) else { return img };
-    let mut dst = qcms::Profile::new_sRGB();
-    dst.precache_output_transform();
-    let has_alpha = img.color().has_alpha();
-    let mut rgba = img.to_rgba8();
-    let Some(xf) = qcms::Transform::new(&src, &dst, qcms::DataType::RGBA8, qcms::Intent::Perceptual) else {
-        return DynamicImage::ImageRgba8(rgba);
-    };
-    xf.apply(&mut rgba);
-    let out = DynamicImage::ImageRgba8(rgba);
-    if has_alpha { out } else { DynamicImage::ImageRgb8(out.to_rgb8()) }
-}
-
-fn from_dynamic(img: DynamicImage, data: Arc<Vec<u8>>, file_name: &str, kind: String) -> SourceImage {
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    let has_alpha = img.color().has_alpha();
-    let sixteen = matches!(
-        img,
-        DynamicImage::ImageRgb16(_) | DynamicImage::ImageRgba16(_) | DynamicImage::ImageLuma16(_) | DynamicImage::ImageLumaA16(_)
-            | DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
-    );
-    let pixels = if sixteen { Pixels::Rgba16(img.to_rgba16().into_raw()) } else { Pixels::Rgba8(img.to_rgba8().into_raw()) };
-    SourceImage { pixels, width: w, height: h, data, file_name: file_name.into(), id: uuid::Uuid::new_v4(), has_alpha, kind }
-}
-
+/// Pixels decoded by the system (8-bit straight-alpha RGBA, sRGB).
 pub fn from_rgba8(rgba: Vec<u8>, w: usize, h: usize, file_name: &str) -> SourceImage {
     let has_alpha = rgba.chunks(4).any(|p| p[3] < 255);
-    // keep a PNG of the pasted pixels as the "original file"
-    let mut png = vec![];
-    let _ = image::RgbaImage::from_raw(w as u32, h as u32, rgba.clone())
-        .map(|i| DynamicImage::ImageRgba8(i).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png));
     SourceImage {
         pixels: Pixels::Rgba8(rgba),
         width: w,
         height: h,
-        data: Arc::new(png),
+        data: Arc::new(vec![]),
         file_name: file_name.into(),
         id: uuid::Uuid::new_v4(),
         has_alpha,
-        kind: "PNG".into(),
+        kind: "IMAGE".into(),
     }
 }
 

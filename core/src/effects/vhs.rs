@@ -10,7 +10,7 @@ fn osd(p: &Params, ctx: &Ctx, w: usize, h: usize, camcorder: bool) -> OverlayCan
     let outline = if camcorder { Some(Rgba::new(0.05, 0.05, 0.05)) } else { None };
     let font = crate::overlay::font_param(p);
     let font = font.as_deref();
-    let mut draw = |ov: &mut OverlayCanvas, s: &str, x: f64, y: f64| {
+    let draw = |ov: &mut OverlayCanvas, s: &str, x: f64, y: f64| {
         ov.text(s, x, y, size, color, Weight::Heavy, true, !camcorder, None, 0.0, font, 1.18, outline, 0.04);
     };
     let top = p.text_or("osdTop", "PLAY ▶");

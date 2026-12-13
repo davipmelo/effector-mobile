@@ -103,15 +103,14 @@ impl Renderer {
                 node.render_hash(&mut h);
                 h.finish()
             };
-            if self.use_cache {
-                if let Some(cached) = self.cache.get(&key).or_else(|| new_cache.get(&key)) {
+            if self.use_cache
+                && let Some(cached) = self.cache.get(&key).or_else(|| new_cache.get(&key)) {
                     current = cached.clone();
                     current_hash = key;
                     current_stable = stable;
                     new_cache.insert(key, current.clone());
                     continue;
                 }
-            }
             let mut out: T;
             if node.is_group {
                 let (sub, _, _) = self.render_stack(&node.children, current.clone(), current_hash, current_stable, ctx, new_cache);

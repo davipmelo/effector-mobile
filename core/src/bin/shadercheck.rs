@@ -7,7 +7,7 @@ fn main() {
     let filter = std::env::args().nth(1);
     let mut bad = 0;
     for (name, body) in KERNELS {
-        if let Some(f) = &filter { if !name.contains(f.as_str()) { continue; } }
+        if let Some(f) = &filter && !name.contains(f.as_str()) { continue; }
         let src = format!("{HEADER}\n{PRELUDE}\n{body}");
         let mut fe = naga::front::glsl::Frontend::default();
         let opts = naga::front::glsl::Options::from(naga::ShaderStage::Compute);

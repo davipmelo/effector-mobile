@@ -13,20 +13,20 @@ use crate::model::Rgba;
 // MARK: - Fonts
 
 pub const INTER: [&[u8]; 5] = [
-    include_bytes!("../assets/fonts/Inter-400.ttf"),
-    include_bytes!("../assets/fonts/Inter-500.ttf"),
-    include_bytes!("../assets/fonts/Inter-600.ttf"),
-    include_bytes!("../assets/fonts/Inter-700.ttf"),
-    include_bytes!("../assets/fonts/Inter-800.ttf"),
+    include_bytes!("../../assets/fonts/Inter-400.ttf"),
+    include_bytes!("../../assets/fonts/Inter-500.ttf"),
+    include_bytes!("../../assets/fonts/Inter-600.ttf"),
+    include_bytes!("../../assets/fonts/Inter-700.ttf"),
+    include_bytes!("../../assets/fonts/Inter-800.ttf"),
 ];
 pub const MONO: [&[u8]; 5] = [
-    include_bytes!("../assets/fonts/JetBrainsMono-400.ttf"),
-    include_bytes!("../assets/fonts/JetBrainsMono-500.ttf"),
-    include_bytes!("../assets/fonts/JetBrainsMono-600.ttf"),
-    include_bytes!("../assets/fonts/JetBrainsMono-700.ttf"),
-    include_bytes!("../assets/fonts/JetBrainsMono-800.ttf"),
+    include_bytes!("../../assets/fonts/JetBrainsMono-400.ttf"),
+    include_bytes!("../../assets/fonts/JetBrainsMono-500.ttf"),
+    include_bytes!("../../assets/fonts/JetBrainsMono-600.ttf"),
+    include_bytes!("../../assets/fonts/JetBrainsMono-700.ttf"),
+    include_bytes!("../../assets/fonts/JetBrainsMono-800.ttf"),
 ];
-pub const HAND: &[u8] = include_bytes!("../assets/fonts/Caveat-700.ttf");
+pub const HAND: &[u8] = include_bytes!("../../assets/fonts/Caveat-700.ttf");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
@@ -69,20 +69,20 @@ fn fonts() -> &'static Fonts {
 /// (id, file data) — extra faces with a 2000s / old-web feel (all SIL Open Font License, see
 /// assets/fonts/OFL-*.txt). Bold variants use the "-bold" id.
 const EXTRA: [(&str, &[u8]); 14] = [
-    ("vt323", include_bytes!("../assets/fonts/VT323-Regular.ttf")),
-    ("silkscreen", include_bytes!("../assets/fonts/Silkscreen-Regular.ttf")),
-    ("silkscreen-bold", include_bytes!("../assets/fonts/Silkscreen-Bold.ttf")),
-    ("pressstart", include_bytes!("../assets/fonts/PressStart2P-Regular.ttf")),
-    ("dotgothic", include_bytes!("../assets/fonts/DotGothic16-Regular.ttf")),
-    ("sharetech", include_bytes!("../assets/fonts/ShareTechMono-Regular.ttf")),
-    ("spacemono", include_bytes!("../assets/fonts/SpaceMono-Regular.ttf")),
-    ("spacemono-bold", include_bytes!("../assets/fonts/SpaceMono-Bold.ttf")),
-    ("plexmono", include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf")),
-    ("plexmono-bold", include_bytes!("../assets/fonts/IBMPlexMono-Bold.ttf")),
-    ("courier", include_bytes!("../assets/fonts/CourierPrime-Regular.ttf")),
-    ("courier-bold", include_bytes!("../assets/fonts/CourierPrime-Bold.ttf")),
-    ("cutive", include_bytes!("../assets/fonts/CutiveMono-Regular.ttf")),
-    ("majormono", include_bytes!("../assets/fonts/MajorMonoDisplay-Regular.ttf")),
+    ("vt323", include_bytes!("../../assets/fonts/VT323-Regular.ttf")),
+    ("silkscreen", include_bytes!("../../assets/fonts/Silkscreen-Regular.ttf")),
+    ("silkscreen-bold", include_bytes!("../../assets/fonts/Silkscreen-Bold.ttf")),
+    ("pressstart", include_bytes!("../../assets/fonts/PressStart2P-Regular.ttf")),
+    ("dotgothic", include_bytes!("../../assets/fonts/DotGothic16-Regular.ttf")),
+    ("sharetech", include_bytes!("../../assets/fonts/ShareTechMono-Regular.ttf")),
+    ("spacemono", include_bytes!("../../assets/fonts/SpaceMono-Regular.ttf")),
+    ("spacemono-bold", include_bytes!("../../assets/fonts/SpaceMono-Bold.ttf")),
+    ("plexmono", include_bytes!("../../assets/fonts/IBMPlexMono-Regular.ttf")),
+    ("plexmono-bold", include_bytes!("../../assets/fonts/IBMPlexMono-Bold.ttf")),
+    ("courier", include_bytes!("../../assets/fonts/CourierPrime-Regular.ttf")),
+    ("courier-bold", include_bytes!("../../assets/fonts/CourierPrime-Bold.ttf")),
+    ("cutive", include_bytes!("../../assets/fonts/CutiveMono-Regular.ttf")),
+    ("majormono", include_bytes!("../../assets/fonts/MajorMonoDisplay-Regular.ttf")),
 ];
 
 /// Choices of the "Font" parameter (id, label, group). "default" keeps each effect's own font.
@@ -134,22 +134,20 @@ fn pick_extra(id: &str, weight: Weight) -> Option<&'static FontRef<'static>> {
     }
     let ex = extra_fonts();
     let find = |k: &str| ex.iter().find(|e| e.0 == k).map(|e| &e.1);
-    if bold {
-        if let Some(b) = find(&format!("{id}-bold")) {
+    if bold
+        && let Some(b) = find(&format!("{id}-bold")) {
             return Some(b);
         }
-    }
     find(id)
 }
 
 /// Picks the bundled font for a CoreText-style request (`fontName` wins over mono/weight).
 fn pick(mono: bool, weight: Weight, font_name: Option<&str>) -> &'static FontRef<'static> {
     let f = fonts();
-    if let Some(id) = font_name.and_then(|n| n.strip_prefix("fx:")) {
-        if let Some(font) = pick_extra(id, weight) {
+    if let Some(id) = font_name.and_then(|n| n.strip_prefix("fx:"))
+        && let Some(font) = pick_extra(id, weight) {
             return font;
         }
-    }
     match font_name {
         Some(n) if n.starts_with("Menlo") || n.contains("Mono") || n.starts_with("Courier") => {
             return &f.mono[if n.contains("Bold") { 3 } else { 0 }];
@@ -180,9 +178,8 @@ pub fn measure(s: &str, size: f32, mono: bool, weight: Weight, font_name: Option
         let f = glyph_font(font, c);
         let sc = f.as_scaled(PxScale::from(size));
         let id = f.glyph_id(c);
-        if let Some((pid, pf)) = prev {
-            if std::ptr::eq(pf, f) { w += sc.kern(pid, id); }
-        }
+        if let Some((pid, pf)) = prev
+            && std::ptr::eq(pf, f) { w += sc.kern(pid, id); }
         w += sc.h_advance(id) + kern * size;
         prev = Some((id, f));
     }
@@ -318,9 +315,8 @@ impl OverlayCanvas {
             let f = glyph_font(font, c);
             let sc = f.as_scaled(scale);
             let id = f.glyph_id(c);
-            if let Some((pid, pf)) = prev {
-                if std::ptr::eq(pf, f) { x += sc.kern(pid, id); }
-            }
+            if let Some((pid, pf)) = prev
+                && std::ptr::eq(pf, f) { x += sc.kern(pid, id); }
             if let Some(outline) = f.outline(id) {
                 let k = sc.h_scale_factor();
                 let ky = sc.v_scale_factor();

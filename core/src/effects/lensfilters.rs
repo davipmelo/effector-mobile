@@ -332,7 +332,7 @@ pub fn halo() -> Effect {
         let b = brights(input, ctx, p.fd("threshold", 75.0) / 100.0, 0.1, 1.0, f);
         let sr = r / f as f64 / 2.2;
         let inner = 1.0 - p.num("width", 45.0) / 100.0;
-        let mut ring = |ctx: &mut Ctx, k: f64| -> T {
+        let ring = |ctx: &mut Ctx, k: f64| -> T {
             let a = ctx.blur(&b, sr * k);
             let c = ctx.blur(&b, sr * k * inner.max(0.05));
             ctx.apply("k_ring", &[&a, &c], &[0.95])

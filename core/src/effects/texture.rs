@@ -11,7 +11,7 @@ pub fn dust() -> Effect {
         let style = p.choice_or("style", "light");
         let size = p.num("size", 0.8);
         let mut ov = OverlayCanvas::new(input.width(), input.height());
-        let mut color = |r: &mut dyn FnMut() -> f64| -> (Rgba, f64) {
+        let color = |r: &mut dyn FnMut() -> f64| -> (Rgba, f64) {
             let dark = style == "dark" || (style == "mixed" && r() < 0.5);
             let a = 0.55 + r() * 0.45;
             if dark { (Rgba::new(0.06, 0.06, 0.06), a) } else { (Rgba::new(0.96, 0.96, 0.96), a) }

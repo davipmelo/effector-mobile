@@ -47,18 +47,30 @@ o porquê. Feedback honesto vale mais que concordância.
 
 ## Testar (atualize quando a forma mudar)
 
-Ainda não existe projeto Xcode: ele é criado na etapa 0 do GUIA. Quando existir, registre aqui os comandos exatos, por
-exemplo:
+Mac: Xcode 27.2, Rust com os alvos `aarch64-apple-ios` e `aarch64-apple-ios-sim`, simulador iOS 27.2
+("iPhone 15 Pro Max"). iPhone do usuário: UDID `00008130-0004592C2E43001C`, Modo de Desenvolvedor ligado.
 
-- Motor: `cd core && cargo test` e o teste headless de render (ver GUIA, "Testes do motor").
-- App no simulador: `xcodebuild -project ios/Effector.xcodeproj -scheme Effector -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
-  + `xcrun simctl install/launch` (ajuste ao nome real do simulador instalado).
-- App no iPhone: pelo Xcode (Run com o iPhone conectado) ou `xcodebuild … -destination 'id=<UDID>'`. Conta grátis
-  ("Personal Team"): o app instalado expira em 7 dias.
+- **Motor no Mac** (Metal, sem o app), em `core/`:
+  - `cargo run --release --bin shadercheck` — compila e valida os 103 kernels.
+  - `cargo run --release --bin effector-test -- --lint` — confere efeitos, looks e presets.
+  - `cargo run --release --bin effector-test -- --render-test <foto.jpg> <pasta> presets` — renderiza os 100 presets
+    (folha de contato em `<pasta>/_sheet.jpg`). Também aceita efeitos: `bloom`, `film:grain=40+vhs`. `--fuzz <foto> [n]`
+    testa valores extremos.
+- **Motor para o app:** `scripts/build-core.sh` (release; ~6 min do zero). Gera `ios/Frameworks/EffectorCore.xcframework`
+  e `ios/Effector/Generated/effector_core.swift` (os dois ficam fora do git). Rode sempre que mudar o Rust.
+- **App no simulador:**
+  `xcodebuild -project ios/Effector.xcodeproj -scheme Effector -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 15 Pro Max' -derivedDataPath ios/build build`
+  e depois `xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Effector.app` +
+  `xcrun simctl launch booted com.davipmelo.effector-mobile`.
+- **App no iPhone:** o mesmo `xcodebuild` com `-configuration Release -destination 'id=00008130-0004592C2E43001C' -allowProvisioningUpdates`,
+  depois `xcrun devicectl device install app --device 00008130-0004592C2E43001C ios/build/Build/Products/Release-iphoneos/Effector.app`
+  e `xcrun devicectl device process launch --device 00008130-0004592C2E43001C com.davipmelo.effector-mobile`.
+  Conta grátis ("Personal Team"): o app instalado expira em 7 dias.
 
 ## Estado atual
 
 - [x] Escopo da v1 definido com o usuário (dez/2026) — `docs/GUIA.md`.
-- [x] Repositório criado com o motor copiado (`core/`, ainda **não** adaptado nem compilando sozinho), fontes, ícone e
-      texturas.
-- [ ] Etapa 0 — preparar o Mac e prova de conceito (ver GUIA).
+- [x] Repositório criado com o motor copiado (`core/`), fontes, ícone e texturas.
+- [x] Etapa 0 — Mac preparado e prova de conceito medida no iPhone (resultados e decisões no GUIA, etapa 0).
+- [ ] Etapa 1 — motor: parte feita na etapa 0; falta a API completa, `CAMetalLayer`, memória e clippy (ver GUIA).
+- A tela atual do app (`ProofOfConceptView`) é **só de teste**: sai na etapa 2.

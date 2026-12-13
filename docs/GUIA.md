@@ -429,11 +429,43 @@ usuário antes de seguir (regras do `CLAUDE.md`).
 5. Com base nas medidas, decidir a prévia (leitura de volta × `CAMetalLayer`) e o limite seguro de resolução no
    `Original`.
 
+**Resultado (13/12/2026) — concluída.** Mac: Xcode 27.2, simulador iOS 27.2, bundle ID
+`com.davipmelo.effector-mobile`, Personal Team `NW7978P89W`. Para fazer a prova de conceito, o motor já foi adaptado
+(boa parte da etapa 1: ver abaixo). Medidas no iPhone 15 Pro Max (build Release, foto de 24 MP, preset Metro
+Halation com 5 camadas):
+
+| Medida | Resultado |
+|---|---|
+| Iniciar o motor (dispositivo Metal) | 23 ms |
+| Compilar os 103 kernels | 0,28 s (sem tela de carregamento) |
+| Decodificar + enviar a prévia 1920×2560 | 0,12 s |
+| Primeira prévia | 0,21 s (GPU 96 ms + leitura de volta 54 ms) |
+| Slider na camada do topo / na de baixo | ~83 ms / ~125 ms |
+| Exportar o original 4284×5712 | 1,44 s, pico de **2,7 GB** (0,9 GB antes; limite ~3,4 GB) |
+
+Decisões:
+
+- **Prévia direto no Metal (`CAMetalLayer`)**, não leitura de volta: a leitura é ~2/3 do tempo do slider. Fazer na
+  etapa 2, junto com a tela do editor.
+- **Original:** o usuário não usa 48 MP (não é prioridade). Mesmo assim, reduzir o pico de memória na etapa 1
+  (soltar o cache da prévia durante a exportação, evitar cópias da imagem) e manter a proteção da seção 4.9: acima
+  de um limite seguro, avisar e oferecer 2048.
+- No simulador, o Metal é traduzido pelo Mac: os kernels levam ~37 s na primeira vez e os tempos não valem como
+  medida. Medidas, só no iPhone.
+- O GPU do simulador tem limites menores que os padrões do wgpu: o motor pede os limites que o aparelho informa.
+
 ### Etapa 1 — motor (`core/`)
 
 Adaptar o motor (seção 6): `Cargo.toml`, `build.rs`, remover a dependência de módulos do desktop, stubs de
 máscara/assunto, texturas empacotadas, fontes, a API FFI (5.2), o script do XCFramework, testes headless e
 `cargo clippy` limpo.
+
+Já feito na etapa 0: `Cargo.toml`/`build.rs` novos, `settings.rs`/`worker.rs` mínimos, `subject.rs` sem IA,
+`textures.rs` lendo as 40 texturas do bundle (id ausente → `dust/dust-1`), `lrpreset.rs` trazido do desktop só para
+pilhas com o efeito LUT & Presets continuarem abrindo, `l10n.rs` e `export.rs` removidos, fontes embutidas
+(`include_bytes!`), binários `effector-test` e `shadercheck`, FFI mínima com UniFFI 0.33 (`ffi.rs`) e
+`scripts/build-core.sh`. Falta: API completa da 5.2 (catálogo de efeitos, visibilidade de parâmetros, looks,
+presets próprios, miniaturas), apresentação em `CAMetalLayer`, memória da exportação e `cargo clippy` limpo.
 
 ### Etapa 2 — esqueleto do app
 

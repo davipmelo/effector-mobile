@@ -63,6 +63,11 @@ pub fn gpu() -> &'static Gpu {
 
 pub fn is_ready() -> bool { GPU.get().is_some() }
 
+static ADAPTER: OnceLock<String> = OnceLock::new();
+
+/// Name and backend of the GPU in use (e.g. "Apple A17 Pro GPU (Metal)").
+pub fn adapter_name() -> String { ADAPTER.get().cloned().unwrap_or_default() }
+
 /// Features/limits the app asks for (used both by the window and headless modes).
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     adapter.features() & wgpu::Features::FLOAT32_FILTERABLE
@@ -77,7 +82,9 @@ pub fn wanted_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
         max_storage_buffer_binding_size: a.max_storage_buffer_binding_size,
         max_storage_buffers_per_shader_stage: a.max_storage_buffers_per_shader_stage.min(16),
         max_sampled_textures_per_shader_stage: a.max_sampled_textures_per_shader_stage.min(16),
-        ..wgpu::Limits::default()
+        // Mobile: the rest as the device reports them. `Limits::default()` asks for more than some
+        // Apple GPUs give (the iOS simulator has 15 inter-stage variables, not 16) and fails.
+        ..a.clone()
     }
 }
 
@@ -99,6 +106,8 @@ pub fn init_headless() -> Result<(), String> {
         ..Default::default()
     }))
     .map_err(|e| format!("no GPU adapter: {e}"))?;
+    let info = adapter.get_info();
+    let _ = ADAPTER.set(format!("{} ({:?})", info.name, info.backend));
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("effector"),
         required_features: wanted_features(&adapter),
