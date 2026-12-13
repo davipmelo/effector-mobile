@@ -9,6 +9,10 @@ struct EditorView: View {
     @State private var tab: EditorTab = .presets
     @State private var showingOriginal = false
     @State private var exporting = false
+    /// A tap on the photo hides the bars and the panel, to see it on the whole screen.
+    @State private var chromeHidden = false
+    /// Height of the editor's area, for the panels that grow (layer settings).
+    @State private var areaHeight: CGFloat = 800
     private let initialData: Data?
 
     init(entry: HistoryEntry, initialData: Data?) {
@@ -18,12 +22,17 @@ struct EditorView: View {
 
     var body: some View {
         NavigationStack { content }
+            // the whole screen (measuring the photo area would change with the panel's own height)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { areaHeight = $0 }
     }
 
     private var content: some View {
         ZStack {
-            PreviewView(session: model.session, info: model.preview, generation: model.previewGeneration, showingOriginal: $showingOriginal)
-                .ignoresSafeArea(edges: .horizontal)
+            PreviewView(session: model.session, info: model.preview, generation: model.previewGeneration, showingOriginal: $showingOriginal) {
+                guard model.phase == .ready else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { chromeHidden.toggle() }
+            }
+            .ignoresSafeArea(edges: chromeHidden ? .all : .horizontal)
             overlay
             if showingOriginal {
                 Text("Original")
@@ -40,12 +49,17 @@ struct EditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.black, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar(chromeHidden ? .hidden : .visible, for: .navigationBar)
+        .statusBarHidden(chromeHidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                panel
-                tabBar
+            if !chromeHidden {
+                VStack(spacing: 0) {
+                    panel
+                    tabBar
+                }
+                .background(Color(white: 0.05).ignoresSafeArea(edges: .bottom))
+                .transition(.move(edge: .bottom))
             }
-            .background(Color(white: 0.05).ignoresSafeArea(edges: .bottom))
         }
         .background(Color.black.ignoresSafeArea())
         .task {
@@ -124,7 +138,8 @@ struct EditorView: View {
             switch tab {
             // as tall as its content (horizontal lists would otherwise take all the height)
             case .presets: PresetsPanel(model: model).fixedSize(horizontal: false, vertical: true)
-            case .effects, .layers, .crop, .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
+            case .layers: LayersPanel(model: model, editorHeight: max(300, areaHeight * 0.44))
+            case .effects, .crop, .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
             }
         }
         .frame(maxWidth: .infinity)

@@ -2,22 +2,26 @@ import SwiftUI
 import UIKit
 
 /// Shows the engine's preview straight from the GPU (a `CAMetalLayer` drawn by the engine), with
-/// pinch to zoom, drag to move, double tap to fit / zoom in and press-and-hold for the original.
+/// pinch to zoom, drag to move, double tap to fit / zoom in, press-and-hold for the original and a
+/// single tap for `onTap` (hiding the menus).
 struct PreviewView: UIViewRepresentable {
     var session: PhotoSession?
     var info: PreviewInfo?
     /// Bumps whenever a new preview is ready on the GPU.
     var generation: Int
     @Binding var showingOriginal: Bool
+    var onTap: () -> Void = {}
 
     func makeUIView(context: Context) -> PreviewHostView {
         let v = PreviewHostView()
         v.onOriginalChange = { on in showingOriginal = on }
+        v.onTap = onTap
         return v
     }
 
     func updateUIView(_ v: PreviewHostView, context: Context) {
         v.onOriginalChange = { on in showingOriginal = on }
+        v.onTap = onTap
         let changedImage = v.session !== session
         v.session = session
         v.info = info
@@ -39,6 +43,7 @@ final class PreviewHostView: UIView {
     var info: PreviewInfo?
     var generation = -1
     var onOriginalChange: ((Bool) -> Void)?
+    var onTap: (() -> Void)?
 
     private var surface: PreviewSurface?
     private var zoom: CGFloat = 1
@@ -61,6 +66,10 @@ final class PreviewHostView: UIView {
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
         double.numberOfTapsRequired = 2
         addGestureRecognizer(double)
+        // a single tap waits until it can't be the start of a double tap
+        let single = UITapGestureRecognizer(target: self, action: #selector(singleTap))
+        single.require(toFail: double)
+        addGestureRecognizer(single)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(hold))
         hold.minimumPressDuration = 0.2
         hold.allowableMovement = 12
@@ -162,6 +171,8 @@ final class PreviewHostView: UIView {
         clampPan()
         redraw()
     }
+
+    @objc private func singleTap(_ g: UITapGestureRecognizer) { onTap?() }
 
     @objc private func doubleTap(_ g: UITapGestureRecognizer) {
         if zoom > 1.01 {

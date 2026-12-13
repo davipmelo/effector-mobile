@@ -15,6 +15,8 @@ final class EngineService {
     private(set) var state: State = .starting
     private(set) var factoryPresets: [PresetInfo] = []
     private(set) var userPresets: [PresetInfo] = []
+    private(set) var catalog: Catalog?
+    private(set) var textures: [TextureLibrary.Category] = []
     private var started = false
 
     private init() {}
@@ -34,6 +36,13 @@ final class EngineService {
             }.value
             factoryPresets = presets
             reloadUserPresets()
+            let dec = JSONDecoder()
+            do {
+                catalog = try dec.decode(Catalog.self, from: Data(try engineCatalogJson().utf8))
+            } catch {
+                AppLog.write("catalog: \(error)")
+            }
+            textures = (try? dec.decode([TextureLibrary.Category].self, from: Data(try texturesJson().utf8))) ?? []
             state = .ready
         } catch {
             state = .failed(error.localizedDescription)

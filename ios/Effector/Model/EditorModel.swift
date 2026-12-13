@@ -97,14 +97,51 @@ final class EditorModel {
 
     /// Applies an edit: one undo step, a new preview and a save soon.
     func edit(_ change: (inout EditDocument) -> Void) {
+        liveKey = nil
         var d = document
         change(&d)
         guard d != document else { return }
+        pushUndo()
+        document = d
+        documentChanged()
+    }
+
+    /// An edit that repeats while a control moves (a slider drag, a wheel): the whole gesture is
+    /// one undo step, as long as the same control (`key`) keeps changing.
+    func editLive(key: String, _ change: (inout EditDocument) -> Void) {
+        var d = document
+        change(&d)
+        guard d != document else { return }
+        if liveKey != key {
+            pushUndo()
+            liveKey = key
+        }
+        document = d
+        documentChanged()
+    }
+
+    /// The live control was let go: the next change, even of the same control, is a new step.
+    func endLive() { liveKey = nil }
+
+    private var liveKey: String?
+
+    private func pushUndo() {
         undoStack.append(document)
         if undoStack.count > Self.maxUndo { undoStack.removeFirst() }
         redoStack.removeAll()
-        document = d
-        documentChanged()
+    }
+
+    // MARK: Layers
+
+    /// The layer whose settings are open in the Layers tab.
+    var editingLayerID: String?
+
+    /// Applies one of the effect's looks to the layer (its other settings go back to default).
+    func applyLook(layerID: String, lookID: String) {
+        guard let layer = document.layer(id: layerID),
+              let json = try? applyLookJson(layerJson: layer.json.jsonString, lookId: lookID),
+              let applied = try? JSONValue(json: json) else { return }
+        edit { $0.updateLayer(id: layerID) { $0.json = applied } }
     }
 
     // MARK: Trying presets
@@ -130,6 +167,7 @@ final class EditorModel {
     }
 
     func undo() {
+        liveKey = nil
         guard let d = undoStack.popLast() else { return }
         redoStack.append(document)
         document = d
@@ -137,6 +175,7 @@ final class EditorModel {
     }
 
     func redo() {
+        liveKey = nil
         guard let d = redoStack.popLast() else { return }
         undoStack.append(document)
         document = d
