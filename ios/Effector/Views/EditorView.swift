@@ -94,7 +94,8 @@ struct EditorView: View {
         .toolbar(chromeHidden ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(chromeHidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !chromeHidden {
+            // a photo that can't open has nothing to edit: the message stays alone
+            if !chromeHidden, !photoFailed {
                 VStack(spacing: 0) {
                     panel
                     tabBar
@@ -198,6 +199,11 @@ struct EditorView: View {
         .frame(maxWidth: .infinity)
         .background(Color(white: 0.08))
         .disabled(model.phase != .ready)
+    }
+
+    private var photoFailed: Bool {
+        if case .failed = model.phase { return true }
+        return false
     }
 
     /// In the Canvas tab with the canvas on, a drag on the photo moves it on the canvas.
