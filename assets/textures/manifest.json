@@ -1,0 +1,350 @@
+{
+ "version": 1,
+ "source": "effector textures-v1 (subset, 10 per category, glass removed)",
+ "categories": [
+  {
+   "id": "dust",
+   "name": "Dust",
+   "items": [
+    {
+     "id": "dust/dust-1",
+     "name": "Dust 1",
+     "file": "dust/dust-1.jpg",
+     "thumb": "thumbs/dust/dust-1.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-2",
+     "name": "Dust 2",
+     "file": "dust/dust-2.jpg",
+     "thumb": "thumbs/dust/dust-2.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-3",
+     "name": "Dust 3",
+     "file": "dust/dust-3.jpg",
+     "thumb": "thumbs/dust/dust-3.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-4",
+     "name": "Dust 4",
+     "file": "dust/dust-4.jpg",
+     "thumb": "thumbs/dust/dust-4.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-5",
+     "name": "Dust 5",
+     "file": "dust/dust-5.jpg",
+     "thumb": "thumbs/dust/dust-5.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-6",
+     "name": "Dust 6",
+     "file": "dust/dust-6.jpg",
+     "thumb": "thumbs/dust/dust-6.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-7",
+     "name": "Dust 7",
+     "file": "dust/dust-7.jpg",
+     "thumb": "thumbs/dust/dust-7.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-8",
+     "name": "Dust 8",
+     "file": "dust/dust-8.jpg",
+     "thumb": "thumbs/dust/dust-8.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-9",
+     "name": "Dust 9",
+     "file": "dust/dust-9.jpg",
+     "thumb": "thumbs/dust/dust-9.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "dust/dust-10",
+     "name": "Dust 10",
+     "file": "dust/dust-10.jpg",
+     "thumb": "thumbs/dust/dust-10.jpg",
+     "w": 1707,
+     "h": 2560
+    }
+   ]
+  },
+  {
+   "id": "grunge",
+   "name": "Grunge",
+   "items": [
+    {
+     "id": "grunge/grunge-1",
+     "name": "Grunge 1",
+     "file": "grunge/grunge-1.jpg",
+     "thumb": "thumbs/grunge/grunge-1.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-4",
+     "name": "Grunge 4",
+     "file": "grunge/grunge-4.jpg",
+     "thumb": "thumbs/grunge/grunge-4.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-10",
+     "name": "Grunge 10",
+     "file": "grunge/grunge-10.jpg",
+     "thumb": "thumbs/grunge/grunge-10.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-12",
+     "name": "Grunge 12",
+     "file": "grunge/grunge-12.jpg",
+     "thumb": "thumbs/grunge/grunge-12.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-15",
+     "name": "Grunge 15",
+     "file": "grunge/grunge-15.jpg",
+     "thumb": "thumbs/grunge/grunge-15.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-16",
+     "name": "Grunge 16",
+     "file": "grunge/grunge-16.jpg",
+     "thumb": "thumbs/grunge/grunge-16.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-17",
+     "name": "Grunge 17",
+     "file": "grunge/grunge-17.jpg",
+     "thumb": "thumbs/grunge/grunge-17.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-19",
+     "name": "Grunge 19",
+     "file": "grunge/grunge-19.jpg",
+     "thumb": "thumbs/grunge/grunge-19.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-25",
+     "name": "Grunge 25",
+     "file": "grunge/grunge-25.jpg",
+     "thumb": "thumbs/grunge/grunge-25.jpg",
+     "w": 2560,
+     "h": 1536
+    },
+    {
+     "id": "grunge/grunge-30",
+     "name": "Grunge 30",
+     "file": "grunge/grunge-30.jpg",
+     "thumb": "thumbs/grunge/grunge-30.jpg",
+     "w": 2560,
+     "h": 1536
+    }
+   ]
+  },
+  {
+   "id": "paper",
+   "name": "Paper",
+   "items": [
+    {
+     "id": "paper/paper-1",
+     "name": "Paper 1",
+     "file": "paper/paper-1.jpg",
+     "thumb": "thumbs/paper/paper-1.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "paper/paper-4",
+     "name": "Paper 4",
+     "file": "paper/paper-4.jpg",
+     "thumb": "thumbs/paper/paper-4.jpg",
+     "w": 1707,
+     "h": 2560
+    },
+    {
+     "id": "paper/paper-8",
+     "name": "Paper 8",
+     "file": "paper/paper-8.jpg",
+     "thumb": "thumbs/paper/paper-8.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-14",
+     "name": "Paper 14",
+     "file": "paper/paper-14.jpg",
+     "thumb": "thumbs/paper/paper-14.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-21",
+     "name": "Paper 21",
+     "file": "paper/paper-21.jpg",
+     "thumb": "thumbs/paper/paper-21.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-38",
+     "name": "Paper 38",
+     "file": "paper/paper-38.jpg",
+     "thumb": "thumbs/paper/paper-38.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-45",
+     "name": "Paper 45",
+     "file": "paper/paper-45.jpg",
+     "thumb": "thumbs/paper/paper-45.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-51",
+     "name": "Paper 51",
+     "file": "paper/paper-51.jpg",
+     "thumb": "thumbs/paper/paper-51.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-57",
+     "name": "Paper 57",
+     "file": "paper/paper-57.jpg",
+     "thumb": "thumbs/paper/paper-57.jpg",
+     "w": 2560,
+     "h": 1707
+    },
+    {
+     "id": "paper/paper-61",
+     "name": "Paper 61",
+     "file": "paper/paper-61.jpg",
+     "thumb": "thumbs/paper/paper-61.jpg",
+     "w": 2560,
+     "h": 1707
+    }
+   ]
+  },
+  {
+   "id": "plastic",
+   "name": "Plastic",
+   "items": [
+    {
+     "id": "plastic/plastic-5",
+     "name": "Plastic 5",
+     "file": "plastic/plastic-5.jpg",
+     "thumb": "thumbs/plastic/plastic-5.jpg",
+     "w": 2447,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-14",
+     "name": "Plastic 14",
+     "file": "plastic/plastic-14.jpg",
+     "thumb": "thumbs/plastic/plastic-14.jpg",
+     "w": 2009,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-27",
+     "name": "Plastic 27",
+     "file": "plastic/plastic-27.jpg",
+     "thumb": "thumbs/plastic/plastic-27.jpg",
+     "w": 2533,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-35",
+     "name": "Plastic 35",
+     "file": "plastic/plastic-35.jpg",
+     "thumb": "thumbs/plastic/plastic-35.jpg",
+     "w": 2497,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-45",
+     "name": "Plastic 45",
+     "file": "plastic/plastic-45.jpg",
+     "thumb": "thumbs/plastic/plastic-45.jpg",
+     "w": 2406,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-66",
+     "name": "Plastic 66",
+     "file": "plastic/plastic-66.jpg",
+     "thumb": "thumbs/plastic/plastic-66.jpg",
+     "w": 2021,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-89",
+     "name": "Plastic 89",
+     "file": "plastic/plastic-89.jpg",
+     "thumb": "thumbs/plastic/plastic-89.jpg",
+     "w": 1632,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-96",
+     "name": "Plastic 96",
+     "file": "plastic/plastic-96.jpg",
+     "thumb": "thumbs/plastic/plastic-96.jpg",
+     "w": 2560,
+     "h": 2367
+    },
+    {
+     "id": "plastic/plastic-99",
+     "name": "Plastic 99",
+     "file": "plastic/plastic-99.jpg",
+     "thumb": "thumbs/plastic/plastic-99.jpg",
+     "w": 2016,
+     "h": 2560
+    },
+    {
+     "id": "plastic/plastic-100",
+     "name": "Plastic 100",
+     "file": "plastic/plastic-100.jpg",
+     "thumb": "thumbs/plastic/plastic-100.jpg",
+     "w": 1926,
+     "h": 2560
+    }
+   ]
+  }
+ ]
+}

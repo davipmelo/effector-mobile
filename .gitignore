@@ -1,0 +1,17 @@
+# Rust
+target/
+**/*.rs.bk
+
+# Xcode / Swift
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcframework/
+.swiftpm/
+Packages/
+
+# macOS / Windows
+.DS_Store
+._*
+Thumbs.db
