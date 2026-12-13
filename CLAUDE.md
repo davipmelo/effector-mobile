@@ -74,4 +74,5 @@ Mac: Xcode 27.2, Rust com os alvos `aarch64-apple-ios` e `aarch64-apple-ios-sim`
 - [x] Etapa 0 — Mac preparado e prova de conceito medida no iPhone (resultados e decisões no GUIA, etapa 0).
 - [x] Etapa 1 — motor: API completa, prévia no `CAMetalLayer`, memória, clippy limpo.
 - [x] Etapa 2 — esqueleto do app: Galeria, editor (só a aba Presets funciona), Exportar.
-- [ ] Etapa 3 — ferramentas de edição (Presets completos, Effects, Layers, Crop, Canvas).
+- [x] Etapa 3 — ferramentas de edição (Presets e My Presets, Effects, Layers, Crop, Canvas).
+- [ ] Etapa 4 — acabamento e release 0.1.0.

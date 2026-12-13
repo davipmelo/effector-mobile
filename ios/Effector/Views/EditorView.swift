@@ -41,11 +41,14 @@ struct EditorView: View {
         ZStack {
             PreviewView(session: model.session, info: model.preview, generation: model.previewGeneration,
                         showingOriginal: $showingOriginal,
-                        inset: tab == .crop ? cropInset : 0, interactive: tab != .crop) {
-                guard model.phase == .ready else { return }
-                withAnimation(.easeInOut(duration: 0.25)) { chromeHidden.toggle() }
+                        inset: tab == .crop ? cropInset : 0, interactive: tab != .crop && !draggingCanvas) {
+                toggleChrome()
             }
             .ignoresSafeArea(edges: chromeHidden ? .all : .horizontal)
+            if draggingCanvas {
+                CanvasDragLayer(model: model) { toggleChrome() }
+                    .ignoresSafeArea(edges: chromeHidden ? .all : .horizontal)
+            }
             if tab == .crop, model.phase == .ready, model.fullSize.width > 0 {
                 GeometryReader { g in
                     CropOverlay(model: model, image: Self.fit(model.fullSize, in: g.size, inset: cropInset),
@@ -189,12 +192,20 @@ struct EditorView: View {
             case .layers: LayersPanel(model: model, listHeight: listHeight - 28, editorHeight: max(300, areaHeight * 0.44))
             case .effects: EffectsPanel(model: model, category: $effectCategory).frame(height: listHeight)
             case .crop: CropPanel(model: model, aspect: $cropAspect, flipped: $cropFlipped)
-            case .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
+            case .canvas: CanvasPanel(model: model).frame(height: listHeight)
             }
         }
         .frame(maxWidth: .infinity)
         .background(Color(white: 0.08))
         .disabled(model.phase != .ready)
+    }
+
+    /// In the Canvas tab with the canvas on, a drag on the photo moves it on the canvas.
+    private var draggingCanvas: Bool { tab == .canvas && model.phase == .ready && model.document.canvasOn }
+
+    private func toggleChrome() {
+        guard model.phase == .ready else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { chromeHidden.toggle() }
     }
 
     /// Where a photo of `size` sits when fitted in `area` with `inset` around it.
@@ -264,17 +275,5 @@ enum EditorTab: String, CaseIterable, Identifiable {
         case .crop: "crop"
         case .canvas: "rectangle.portrait.inset.filled"
         }
-    }
-}
-
-/// Tabs built in the next stage.
-private struct ComingSoonPanel: View {
-    let tab: EditorTab
-    var body: some View {
-        Text("\(tab.title) is coming in the next update.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding()
     }
 }

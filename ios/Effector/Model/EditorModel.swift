@@ -69,7 +69,11 @@ final class EditorModel {
     var shownDocument: EditDocument {
         var d = document
         if let trial { Self.add(trial, to: &d) }
-        if cropping { d.crop = EditDocument.fullCrop }
+        if cropping {
+            d.crop = EditDocument.fullCrop
+            // the frame is drawn on the photo alone
+            if d.canvasOn { d.setCanvas("enabled", .bool(false)) }
+        }
         return d
     }
 
@@ -222,6 +226,8 @@ final class EditorModel {
     }
 
     private(set) var notice: Notice?
+
+    func showNotice(_ text: String) { notice = Notice(text: text) }
 
     func clearNotice(_ id: UUID) { if notice?.id == id { notice = nil } }
 

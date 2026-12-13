@@ -85,6 +85,28 @@ struct EditDocument: Equatable, Sendable {
 
     static let fullCrop = CGRect(x: 0, y: 0, width: 1, height: 1)
 
+    /// The canvas (`CanvasSpec`), nil when never turned on. Turning it off keeps its settings.
+    var canvas: JSONValue? { root["canvas"] }
+    var canvasOn: Bool { root["canvas"]?["enabled"]?.bool == true }
+
+    /// The desktop's defaults: 4:5, white, 4 % padding.
+    static let defaultCanvas: JSONValue = .object([
+        "enabled": .bool(true), "ratio": .string("4:5"), "customW": .number(4), "customH": .number(5),
+        "fill": .string("color"),
+        "color": RGBA(r: 1, g: 1, b: 1).json,
+        "color2": RGBA(r: 0xE9 / 255.0, g: 0xE6 / 255.0, b: 0xDF / 255.0).json,
+        "padding": .number(4), "offsetX": .number(0), "offsetY": .number(0),
+        "radius": .number(0), "shadow": .number(0), "blur": .number(60),
+    ])
+
+    /// Sets one canvas setting (the canvas starts from the defaults the first time).
+    mutating func setCanvas(_ key: String, _ value: JSONValue) {
+        var c = root["canvas"] ?? Self.defaultCanvas
+        if case .null = c { c = Self.defaultCanvas }
+        c[key] = value
+        root["canvas"] = c
+    }
+
     var isEdited: Bool {
         if !layers.isEmpty { return true }
         if let c = root["canvas"], c["enabled"]?.bool == true { return true }
