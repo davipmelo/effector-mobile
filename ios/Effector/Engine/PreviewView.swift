@@ -10,6 +10,10 @@ struct PreviewView: UIViewRepresentable {
     /// Bumps whenever a new preview is ready on the GPU.
     var generation: Int
     @Binding var showingOriginal: Bool
+    /// Room left around the photo, in points (the Crop tab's handles need it).
+    var inset: CGFloat = 0
+    /// Off while cropping: no zoom, tap or "before" (the crop frame takes the touches).
+    var interactive = true
     var onTap: () -> Void = {}
 
     func makeUIView(context: Context) -> PreviewHostView {
@@ -22,6 +26,12 @@ struct PreviewView: UIViewRepresentable {
     func updateUIView(_ v: PreviewHostView, context: Context) {
         v.onOriginalChange = { on in showingOriginal = on }
         v.onTap = onTap
+        if v.inset != inset || v.interactive != interactive {
+            v.inset = inset
+            v.interactive = interactive
+            v.resetZoom()
+            v.redraw()
+        }
         let changedImage = v.session !== session
         v.session = session
         v.info = info
@@ -44,6 +54,10 @@ final class PreviewHostView: UIView {
     var generation = -1
     var onOriginalChange: ((Bool) -> Void)?
     var onTap: (() -> Void)?
+    var inset: CGFloat = 0
+    var interactive = true {
+        didSet { for g in gestureRecognizers ?? [] { g.isEnabled = interactive } }
+    }
 
     private var surface: PreviewSurface?
     private var zoom: CGFloat = 1
@@ -114,7 +128,8 @@ final class PreviewHostView: UIView {
         guard size.width > 0, size.height > 0, bounds.width > 0 else { return nil }
         let scale = metalLayer.contentsScale
         let view = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-        let fit = min(view.width / size.width, view.height / size.height)
+        let pad = inset * scale * 2
+        let fit = min((view.width - pad) / size.width, (view.height - pad) / size.height)
         let s = fit * zoom
         let w = size.width * s, h = size.height * s
         return CGRect(x: (view.width - w) / 2 + pan.x * scale, y: (view.height - h) / 2 + pan.y * scale, width: w, height: h)

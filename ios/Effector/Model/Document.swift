@@ -71,6 +71,20 @@ struct EditDocument: Equatable, Sendable {
         set { root["layers"] = .array(newValue) }
     }
 
+    /// The crop (x, y, w, h normalised 0…1, in the whole photo); the whole photo when not cropped.
+    var crop: CGRect {
+        get {
+            guard let c = root["crop"], let w = c["w"]?.number, let h = c["h"]?.number else { return Self.fullCrop }
+            return CGRect(x: c["x"]?.number ?? 0, y: c["y"]?.number ?? 0, width: w, height: h)
+        }
+        set {
+            root["crop"] = .object(["x": .number(newValue.minX), "y": .number(newValue.minY),
+                                    "w": .number(newValue.width), "h": .number(newValue.height)])
+        }
+    }
+
+    static let fullCrop = CGRect(x: 0, y: 0, width: 1, height: 1)
+
     var isEdited: Bool {
         if !layers.isEmpty { return true }
         if let c = root["canvas"], c["enabled"]?.bool == true { return true }

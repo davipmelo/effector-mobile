@@ -155,7 +155,8 @@ fn kind_json(k: &ParamKind) -> Option<Value> {
 /// Everything the app shows about effects, as JSON:
 /// `{categories: [{id, label, symbol}], effects: [{id, name, category, symbol, summary, params, looks}],
 ///   blendModes: [{id, label}], canvasRatios: [{id, label, w, h, group}]}`.
-/// Hidden effects (kept for old projects) are left out.
+/// Hidden effects (kept for old projects and used by some factory presets) come with `hidden: true`:
+/// the app leaves them out of its effect list but shows their settings inside a preset.
 #[uniffi::export]
 pub fn engine_catalog_json() -> Result<String, EngineError> {
     guard("engine_catalog_json", || {
@@ -164,7 +165,6 @@ pub fn engine_catalog_json() -> Result<String, EngineError> {
         let categories: Vec<Value> = Category::ALL.iter().map(|c| json!({"id": cat_id(*c), "label": c.label(), "symbol": c.symbol()})).collect();
         let effects: Vec<Value> = all()
             .iter()
-            .filter(|e| !e.hidden)
             .map(|e| {
                 let params: Vec<Value> = e
                     .params
@@ -176,7 +176,7 @@ pub fn engine_catalog_json() -> Result<String, EngineError> {
                     .collect();
                 let looks: Vec<Value> = e.looks.iter().map(|l| json!({"id": l.id, "name": l.name, "group": l.group})).collect();
                 json!({"id": e.id, "name": e.name, "category": cat_id(e.category), "symbol": e.symbol, "summary": e.summary,
-                       "defaultBlend": e.default_blend, "params": params, "looks": looks})
+                       "defaultBlend": e.default_blend, "params": params, "looks": looks, "hidden": e.hidden})
             })
             .collect();
         let blends: Vec<Value> = BlendMode::MENU_ORDER.iter().map(|b| json!({"id": b, "label": b.label()})).collect();

@@ -60,11 +60,16 @@ final class EditorModel {
         return nil
     }
 
-    /// What the preview shows: the document plus what is being tried.
+    /// The Crop tab is open: the preview shows the whole photo, with the crop drawn on top.
+    var cropping = false {
+        didSet { if cropping != oldValue { requestRender() } }
+    }
+
+    /// What the preview shows: the document plus what is being tried (the whole photo while cropping).
     var shownDocument: EditDocument {
-        guard let trial else { return document }
         var d = document
-        Self.add(trial, to: &d)
+        if let trial { Self.add(trial, to: &d) }
+        if cropping { d.crop = EditDocument.fullCrop }
         return d
     }
 
@@ -207,7 +212,18 @@ final class EditorModel {
         guard let t = trial else { return }
         trial = nil
         edit { Self.add(t, to: &$0) }
+        notice = Notice(text: "\(t.name) added to Layers")
     }
+
+    /// A short message over the photo ("Bloom added to Layers"); it goes away by itself.
+    struct Notice: Equatable {
+        let id = UUID()
+        let text: String
+    }
+
+    private(set) var notice: Notice?
+
+    func clearNotice(_ id: UUID) { if notice?.id == id { notice = nil } }
 
     func cancelTrial() {
         guard trial != nil else { return }

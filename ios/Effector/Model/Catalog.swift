@@ -23,6 +23,9 @@ struct Catalog: Decodable, Sendable {
         var defaultBlend: String
         var params: [Param]
         var looks: [Look]
+        /// Kept for older presets (VHS, Digicam 2003, Halo): settings shown, not in the effect list.
+        var hidden: Bool?
+        var listed: Bool { hidden != true }
     }
 
     struct Look: Decodable, Identifiable, Sendable {

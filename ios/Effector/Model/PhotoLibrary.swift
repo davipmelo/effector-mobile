@@ -53,6 +53,16 @@ enum PhotoLibrary {
         return out
     }
 
+    /// When each photo was taken (as the Photos app has it), for the ones Effector can see.
+    static func creationDates(_ ids: [String]) -> [String: Date] {
+        guard readStatus == .authorized || readStatus == .limited, !ids.isEmpty else { return [:] }
+        var out: [String: Date] = [:]
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { a, _, _ in
+            if let d = a.creationDate { out[a.localIdentifier] = d }
+        }
+        return out
+    }
+
     static func save(jpeg: Data) async throws {
         var status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .addOnly) }

@@ -15,14 +15,14 @@ struct EffectsPanel: View {
     @State private var jumping = false
 
     private var categories: [Catalog.Category] {
-        let used = Set(engine.catalog?.effects.map(\.category) ?? [])
+        let used = Set(engine.catalog?.effects.filter(\.listed).map(\.category) ?? [])
         return (engine.catalog?.categories ?? []).filter { used.contains($0.id) }
     }
 
     private var current: String? { category ?? categories.first?.id }
 
     private func effects(_ c: String) -> [Catalog.Effect] {
-        (engine.catalog?.effects ?? []).filter { $0.category == c }
+        (engine.catalog?.effects ?? []).filter { $0.category == c && $0.listed }
     }
 
     var body: some View {

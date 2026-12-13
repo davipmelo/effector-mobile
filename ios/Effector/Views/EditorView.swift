@@ -12,6 +12,13 @@ struct EditorView: View {
     /// A tap on the photo hides the bars and the panel, to see it on the whole screen.
     @State private var chromeHidden = false
     @State private var effectCategory: String?
+    @State private var cropAspect: CropAspect = .free
+    @State private var cropFlipped = false
+    /// The crop when the Crop tab opened (✕ puts it back) and the tab to go back to.
+    @State private var cropStart = EditDocument.fullCrop
+    @State private var tabBeforeCrop: EditorTab = .presets
+    /// Room around the photo in the Crop tab, so the frame's handles are easy to reach.
+    private let cropInset: CGFloat = 24
     /// Height of the editor's area, for the panels that grow (layer settings).
     @State private var areaHeight: CGFloat = 800
     /// Room for the Effects list (category chips + five rows); Layers gets the same five rows.
@@ -32,12 +39,40 @@ struct EditorView: View {
 
     private var content: some View {
         ZStack {
-            PreviewView(session: model.session, info: model.preview, generation: model.previewGeneration, showingOriginal: $showingOriginal) {
+            PreviewView(session: model.session, info: model.preview, generation: model.previewGeneration,
+                        showingOriginal: $showingOriginal,
+                        inset: tab == .crop ? cropInset : 0, interactive: tab != .crop) {
                 guard model.phase == .ready else { return }
                 withAnimation(.easeInOut(duration: 0.25)) { chromeHidden.toggle() }
             }
             .ignoresSafeArea(edges: chromeHidden ? .all : .horizontal)
+            if tab == .crop, model.phase == .ready, model.fullSize.width > 0 {
+                GeometryReader { g in
+                    CropOverlay(model: model, image: Self.fit(model.fullSize, in: g.size, inset: cropInset),
+                                ratio: CropPanel.ratio(cropAspect, flipped: cropFlipped, photo: model.fullSize))
+                }
+                .ignoresSafeArea(edges: .horizontal)
+            }
             overlay
+            if let notice = model.notice, !chromeHidden {
+                Text(notice.text)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.75), in: .capsule)
+                    .overlay(Capsule().stroke(Color.white.opacity(0.15)))
+                    .padding(.horizontal, 24)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .id(notice.id)
+                    .task(id: notice.id) {
+                        try? await Task.sleep(for: .seconds(1.6))
+                        withAnimation(.easeOut(duration: 0.25)) { model.clearNotice(notice.id) }
+                    }
+                    .accessibilityAddTraits(.isStaticText)
+            }
             if showingOriginal {
                 Text("Original")
                     .font(.caption.weight(.semibold))
@@ -74,6 +109,15 @@ struct EditorView: View {
             if PhotoLibrary.readStatus == .notDetermined {
                 try? await Task.sleep(for: .milliseconds(600))
                 _ = await PhotoLibrary.requestRead()
+            }
+        }
+        .sensoryFeedback(.success, trigger: model.notice?.id) { _, new in new != nil }
+        .animation(.spring(duration: 0.3), value: model.notice?.id)
+        .onChange(of: tab) { _, t in
+            model.cropping = t == .crop
+            if t == .crop {
+                cropStart = model.document.crop
+                (cropAspect, cropFlipped) = CropAspect.matching(cropStart, photo: model.fullSize)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -144,7 +188,8 @@ struct EditorView: View {
             case .presets: PresetsPanel(model: model).fixedSize(horizontal: false, vertical: true)
             case .layers: LayersPanel(model: model, listHeight: listHeight - 28, editorHeight: max(300, areaHeight * 0.44))
             case .effects: EffectsPanel(model: model, category: $effectCategory).frame(height: listHeight)
-            case .crop, .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
+            case .crop: CropPanel(model: model, aspect: $cropAspect, flipped: $cropFlipped)
+            case .canvas: ComingSoonPanel(tab: tab).frame(height: 150)
             }
         }
         .frame(maxWidth: .infinity)
@@ -152,11 +197,28 @@ struct EditorView: View {
         .disabled(model.phase != .ready)
     }
 
+    /// Where a photo of `size` sits when fitted in `area` with `inset` around it.
+    static func fit(_ size: CGSize, in area: CGSize, inset: CGFloat) -> CGRect {
+        let s = min((area.width - 2 * inset) / size.width, (area.height - 2 * inset) / size.height)
+        let w = size.width * s, h = size.height * s
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+
     private var tabBar: some View {
         Group {
             if let trial = model.trial {
                 TrialConfirmBar(model: model, name: trial.name)
                     .frame(minHeight: 50)
+            } else if tab == .crop {
+                ConfirmBar(title: "Crop") {
+                    // ✕: the crop as it was when the tab opened
+                    let start = cropStart
+                    if model.document.crop != start { model.edit { $0.crop = start } }
+                    tab = tabBeforeCrop
+                } confirm: {
+                    tab = .layers
+                }
+                .frame(minHeight: 50)
             } else {
                 tabButtons
             }
@@ -172,6 +234,7 @@ struct EditorView: View {
             ForEach(EditorTab.allCases) { t in
                 Button {
                     if t != tab { model.cancelTrial() }
+                    if t == .crop { tabBeforeCrop = tab }
                     tab = t
                 } label: {
                     VStack(spacing: 4) {

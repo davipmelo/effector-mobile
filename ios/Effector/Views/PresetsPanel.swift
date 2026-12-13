@@ -121,24 +121,31 @@ struct TrialConfirmBar: View {
     let name: String
 
     var body: some View {
+        ConfirmBar(title: name, cancel: { model.cancelTrial() }, confirm: { model.applyTrial() })
+    }
+}
+
+/// ✕ · title · ✓, in place of the tabs (trying a preset or an effect, cropping).
+struct ConfirmBar: View {
+    let title: String
+    let cancel: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
         HStack(spacing: 12) {
-            Button {
-                model.cancelTrial()
-            } label: {
+            Button(action: cancel) {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
                     .frame(width: 64, height: 40)
                     .background(Color(white: 0.18), in: .capsule)
             }
             .accessibilityLabel("Cancel")
-            Text(name)
+            Text(title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity)
-            Button {
-                model.applyTrial()
-            } label: {
+            Button(action: confirm) {
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.black)

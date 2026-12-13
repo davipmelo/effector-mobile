@@ -27,15 +27,7 @@ extension EditorModel {
 
     /// (long side to decode the photo at, long side of the cropped render). Never upscales.
     private func exportPlan(_ size: ExportSize) -> (decodeSide: Double, renderSide: Double) {
-        let crop = document.root["crop"]
-        let cw = crop?["w"]?.number ?? 1, ch = crop?["h"]?.number ?? 1
-        let fullLong = Double(max(fullSize.width, fullSize.height))
-        let croppedLong = max(fullSize.width * cw, fullSize.height * ch)
-        guard let target = size.width, let p = preview else { return (fullLong, croppedLong) }
-        // output width per pixel of the cropped long side (the canvas can change the shape)
-        let r = Double(p.width) / Double(max(p.originalWidth, p.originalHeight))
-        let renderSide = min(Double(target) / r, croppedLong)
-        return (min(fullLong, (renderSide * fullLong / croppedLong).rounded(.up)), renderSide.rounded())
+        ExportPlanner.plan(size, fullSize: fullSize, crop: document.crop, preview: preview)
     }
 
     /// Renders the edited photo for export and encodes it as JPEG (sRGB, quality 0.92).
@@ -54,6 +46,54 @@ extension EditorModel {
             guard let img = ImageBridge.cgImage(f) else { throw ImageBridge.BridgeError.encode }
             return try ImageBridge.jpeg(img, quality: 0.92, takenText: taken)
         }.value
+    }
+}
+
+enum ExportPlanner {
+    /// (long side to decode the photo at, long side of the cropped render) for `size`. `preview`,
+    /// a render of the edits at any size, says how wide the result is (the canvas can change its
+    /// shape). Never upscales.
+    static func plan(_ size: ExportSize, fullSize: CGSize, crop: CGRect, preview p: PreviewInfo?) -> (decodeSide: Double, renderSide: Double) {
+        let fullLong = Double(max(fullSize.width, fullSize.height))
+        let croppedLong = max(fullSize.width * crop.width, fullSize.height * crop.height)
+        guard let target = size.width, let p else { return (fullLong, croppedLong) }
+        // output width per pixel of the cropped long side
+        let r = Double(p.width) / Double(max(p.originalWidth, p.originalHeight))
+        let renderSide = min(Double(target) / r, croppedLong)
+        return (min(fullLong, (renderSide * fullLong / croppedLong).rounded(.up)), renderSide.rounded())
+    }
+
+    /// Exports a photo that isn't open (the Gallery's batch export): a small render to learn the
+    /// result's shape, then the real one. Too large for Original: 2048 instead (`downsized`).
+    nonisolated static func jpeg(data: Data, document: EditDocument, size: ExportSize) async throws -> (jpeg: Data, downsized: Bool) {
+        try await Task.detached(priority: .userInitiated) {
+            guard let full = ImageBridge.pixelSize(data) else { throw ImageBridge.BridgeError.unreadable }
+            var size = size
+            var downsized = false
+            if size == .original, full.width * full.height > maxOriginalPixels {
+                size = .w2048
+                downsized = true
+            }
+            let json = document.json
+            let small = try ImageBridge.decode(data, maxSide: 512)
+            let probe = try PhotoSession(rgba: small.rgba, width: UInt32(small.width), height: UInt32(small.height), taken: small.taken)
+            let info = try probe.renderPreview(documentJson: json, maxSide: 512)
+            try? probe.releaseGpu()
+            let plan = plan(size, fullSize: full, crop: document.crop, preview: info)
+            let decoded = try ImageBridge.decode(data, maxSide: Int(plan.decodeSide))
+            let s = try PhotoSession(rgba: decoded.rgba, width: UInt32(decoded.width), height: UInt32(decoded.height), taken: decoded.taken)
+            defer { try? s.releaseGpu() }
+            let f = try s.renderExport(documentJson: json, maxSide: UInt32(plan.renderSide))
+            guard let img = ImageBridge.cgImage(f) else { throw ImageBridge.BridgeError.encode }
+            return (try ImageBridge.jpeg(img, quality: 0.92, takenText: decoded.takenText), downsized)
+        }.value
+    }
+
+    /// A file name for sharing, unique within one export.
+    static func fileURL(index: Int? = nil) -> URL {
+        let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
+        let name = index.map { "Effector \(stamp) \($0)" } ?? "Effector \(stamp)"
+        return FileManager.default.temporaryDirectory.appendingPathComponent("\(name).jpg")
     }
 }
 
@@ -105,9 +145,6 @@ struct ExportSheet: View {
             }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-            }
             .overlay {
                 if working {
                     ProgressView("Exporting…")
@@ -115,8 +152,8 @@ struct ExportSheet: View {
                         .background(.regularMaterial, in: .rect(cornerRadius: 12))
                 }
             }
-            .sheet(item: Binding(get: { shareURL.map(ShareItem.init) }, set: { if $0 == nil { shareURL = nil } })) { item in
-                ActivitySheet(url: item.url)
+            .sheet(item: Binding(get: { shareURL.map { ShareItem(urls: [$0]) } }, set: { if $0 == nil { shareURL = nil } })) { item in
+                ActivitySheet(urls: item.urls)
                     .ignoresSafeArea()
             }
         }
@@ -145,7 +182,7 @@ struct ExportSheet: View {
     private func share() async {
         await run {
             let jpeg = try await model.exportJPEG(size)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Effector \(Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")).jpg")
+            let url = ExportPlanner.fileURL()
             try jpeg.write(to: url, options: .atomic)
             shareURL = url
         }
@@ -160,13 +197,127 @@ struct ExportSheet: View {
     }
 }
 
-private struct ShareItem: Identifiable {
-    let url: URL
-    var id: URL { url }
+struct ShareItem: Identifiable {
+    let urls: [URL]
+    var id: [URL] { urls }
 }
 
-private struct ActivitySheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+struct ActivitySheet: UIViewControllerRepresentable {
+    let urls: [URL]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: urls, applicationActivities: nil) }
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+}
+
+/// Export several photos from the Gallery: one at a time (each needs the whole photo in memory),
+/// saved to Photos or shared together.
+struct BatchExportSheet: View {
+    let entries: [HistoryEntry]
+    @State private var size: ExportSize = .w1080
+    @State private var task: Task<Void, Never>?
+    @State private var done = 0
+    @State private var result: String?
+    @State private var problem: String?
+    @State private var share: ShareItem?
+
+    private var running: Bool { task != nil }
+    private var count: Int { entries.count }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Size", selection: $size) {
+                        ForEach(ExportSize.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(running)
+                } header: {
+                    Text("Size")
+                } footer: {
+                    Text(size == .original ? "Full resolution, JPEG. Photos too large for iPhone are exported at 2048."
+                                           : "Width \(size.rawValue) px, or less if a photo is smaller. JPEG.")
+                }
+                if running {
+                    Section {
+                        ProgressView(value: Double(done), total: Double(max(count, 1))) {
+                            Text("Exporting \(min(done + 1, count)) of \(count)…")
+                        }
+                        Button("Stop", role: .cancel) { task?.cancel() }
+                    }
+                } else {
+                    Section {
+                        Button { start(sharing: false) } label: {
+                            Label("Save to Photos", systemImage: "square.and.arrow.down")
+                        }
+                        Button { start(sharing: true) } label: {
+                            Label("Share…", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+                if let result {
+                    Label(result, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+            }
+            .navigationTitle(count == 1 ? "Export 1 Photo" : "Export \(count) Photos")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $share) { item in
+                ActivitySheet(urls: item.urls).ignoresSafeArea()
+            }
+        }
+        .interactiveDismissDisabled(running)
+        .onDisappear { task?.cancel() }
+    }
+
+    private func start(sharing: Bool) {
+        result = nil
+        problem = nil
+        done = 0
+        let list = entries
+        let size = size
+        task = Task {
+            var urls: [URL] = []
+            var failed = 0
+            var downsized = 0
+            var lastError: String?
+            for (i, e) in list.enumerated() {
+                if Task.isCancelled { break }
+                do {
+                    let data = try await PhotoLibrary.data(for: e.assetId)
+                    let out = try await ExportPlanner.jpeg(data: data, document: EditDocument(json: e.document), size: size)
+                    if out.downsized { downsized += 1 }
+                    if sharing {
+                        let url = ExportPlanner.fileURL(index: i + 1)
+                        try out.jpeg.write(to: url, options: .atomic)
+                        urls.append(url)
+                    } else {
+                        try await PhotoLibrary.save(jpeg: out.jpeg)
+                    }
+                } catch {
+                    failed += 1
+                    lastError = error.localizedDescription
+                    AppLog.write("batch export: \(e.id) failed: \(error)")
+                }
+                done = i + 1
+            }
+            let ok = sharing ? urls.count : done - failed
+            if Task.isCancelled {
+                problem = "Stopped after \(ok) of \(list.count)."
+            } else if failed > 0 {
+                problem = "\(failed) of \(list.count) couldn't be exported. \(lastError ?? "")"
+            }
+            if ok > 0 && !sharing {
+                result = ok == 1 ? "1 photo saved to Photos" : "\(ok) photos saved to Photos"
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            if downsized > 0 {
+                let note = downsized == 1 ? "1 photo was too large and was exported at 2048." : "\(downsized) photos were too large and were exported at 2048."
+                problem = [problem, note].compactMap { $0 }.joined(separator: " ")
+            }
+            task = nil
+            if sharing, !urls.isEmpty, !Task.isCancelled { share = ShareItem(urls: urls) }
+        }
+    }
 }
